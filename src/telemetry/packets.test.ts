@@ -96,6 +96,55 @@ describe('readSessionPacket', () => {
     expect(session.sessionType).toBe(10);
     expect(session.safetyCarStatus).toBe(2);
   });
+
+  it('reads weather, temperatures, lap count, pit limit and session time', () => {
+    const buf = new Uint8Array(SESSION_PACKET_MIN_SIZE);
+    makeHeader(buf, PacketId.Session);
+    const view = new DataView(buf.buffer);
+    view.setUint8(HEADER_SIZE + 0, 3); // weather: light rain
+    view.setInt8(HEADER_SIZE + 1, 28); // trackTemperature
+    view.setInt8(HEADER_SIZE + 2, 22); // airTemperature
+    view.setUint8(HEADER_SIZE + 3, 58); // totalLaps
+    view.setUint16(HEADER_SIZE + 4, 5412, true); // trackLength
+    view.setUint16(HEADER_SIZE + 9, 3600, true); // sessionTimeLeftS
+    view.setUint16(HEADER_SIZE + 11, 7200, true); // sessionDurationS
+    view.setUint8(HEADER_SIZE + 13, 80); // pitSpeedLimit
+
+    const session = readSessionPacket(buf);
+    expect(session.weather).toBe(3);
+    expect(session.trackTemperature).toBe(28);
+    expect(session.airTemperature).toBe(22);
+    expect(session.totalLaps).toBe(58);
+    expect(session.trackLength).toBe(5412);
+    expect(session.sessionTimeLeftS).toBe(3600);
+    expect(session.sessionDurationS).toBe(7200);
+    expect(session.pitSpeedLimit).toBe(80);
+  });
+
+  it('reads marshal zone flags and weather forecast samples, up to the reported count', () => {
+    const buf = new Uint8Array(SESSION_PACKET_MIN_SIZE);
+    makeHeader(buf, PacketId.Session);
+    const view = new DataView(buf.buffer);
+    view.setUint8(HEADER_SIZE + 18, 2); // numMarshalZones
+    view.setFloat32(HEADER_SIZE + 19, 0.25, true); // zone 0 start
+    view.setInt8(HEADER_SIZE + 19 + 4, 3); // zone 0 flag: yellow
+    view.setFloat32(HEADER_SIZE + 19 + 5, 0.75, true); // zone 1 start
+    view.setInt8(HEADER_SIZE + 19 + 5 + 4, 0); // zone 1 flag: none
+    view.setUint8(HEADER_SIZE + 126, 1); // numWeatherForecastSamples
+    view.setUint8(HEADER_SIZE + 127 + 1, 15); // sample 0 timeOffsetMin
+    view.setUint8(HEADER_SIZE + 127 + 2, 4); // sample 0 weather: heavy rain
+    view.setUint8(HEADER_SIZE + 127 + 7, 80); // sample 0 rainPercentage
+
+    const session = readSessionPacket(buf);
+    expect(session.marshalZones).toHaveLength(2);
+    expect(session.marshalZones[0].zoneStart).toBeCloseTo(0.25);
+    expect(session.marshalZones[0].zoneFlag).toBe(3);
+    expect(session.marshalZones[1].zoneFlag).toBe(0);
+    expect(session.weatherForecast).toHaveLength(1);
+    expect(session.weatherForecast[0].timeOffsetMin).toBe(15);
+    expect(session.weatherForecast[0].weather).toBe(4);
+    expect(session.weatherForecast[0].rainPercentage).toBe(80);
+  });
 });
 
 describe('readLapData', () => {

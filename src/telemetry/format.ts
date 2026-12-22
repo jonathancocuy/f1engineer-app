@@ -21,6 +21,16 @@ export function formatGap(timeMs: number): string {
   return `+${formatLapTime(timeMs)}`;
 }
 
+/** Formats a duration in whole seconds as "m:ss", or "h:mm:ss" past an hour (e.g. 125 -> "2:05"). */
+export function formatDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const hours = Math.floor(s / 3600);
+  const minutes = Math.floor((s % 3600) / 60);
+  const seconds = s % 60;
+  if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
 /** Formats a gear number as the game does: "R" for reverse, "N" for neutral, otherwise the digit. */
 export function formatGear(gear: number): string {
   if (gear === 0) return 'N';

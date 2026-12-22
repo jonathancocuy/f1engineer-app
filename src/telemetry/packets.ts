@@ -51,13 +51,37 @@ export const CAR_STATUS_PACKET_SIZE = HEADER_SIZE + CARS * CAR_STATUS_CAR_BLOCK_
 export const CAR_DAMAGE_PACKET_SIZE = HEADER_SIZE + CARS * CAR_DAMAGE_CAR_BLOCK_SIZE;
 export const PARTICIPANTS_PACKET_SIZE = HEADER_SIZE + 1 + CARS * PARTICIPANTS_CAR_BLOCK_SIZE;
 export const FINAL_CLASSIFICATION_PACKET_SIZE = HEADER_SIZE + 1 + CARS * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE;
-export const SESSION_PACKET_MIN_SIZE = HEADER_SIZE + 8;
 // 4-byte ASCII event code + the largest event-details union member (SpeedTrap, 12 bytes).
 export const EVENT_PACKET_SIZE = HEADER_SIZE + 4 + 12;
-// Offset of m_safetyCarStatus within the Session packet body, per the f1-packets
-// 2026.1.0 reference (f1/packets.py): after m_numMarshalZones (1) + 21 MarshalZone
-// entries (5 bytes each) following the 19 bytes of fields before them.
+
+// Session packet body offsets (relative to HEADER_SIZE), per the f1-packets 2026.1.0
+// reference (f1/packets.py). weather/trackTemperature/airTemperature/totalLaps/
+// trackLength/pitSpeedLimit and the forecast come from that same reference, same
+// caveat as the rest of this file: not yet confirmed against a real game capture.
+const SESSION_WEATHER_OFFSET = 0;
+const SESSION_TRACK_TEMPERATURE_OFFSET = 1;
+const SESSION_AIR_TEMPERATURE_OFFSET = 2;
+const SESSION_TOTAL_LAPS_OFFSET = 3;
+const SESSION_TRACK_LENGTH_OFFSET = 4;
+const SESSION_SESSION_TIME_LEFT_OFFSET = 9;
+const SESSION_SESSION_DURATION_OFFSET = 11;
+const SESSION_PIT_SPEED_LIMIT_OFFSET = 13;
+const SESSION_NUM_MARSHAL_ZONES_OFFSET = 18;
+const SESSION_MARSHAL_ZONES_OFFSET = 19;
+const MARSHAL_ZONE_SIZE = 5; // zoneStart (f32) + zoneFlag (i8)
+const MAX_MARSHAL_ZONES = 21;
+// Offset of m_safetyCarStatus within the Session packet body: after
+// m_numMarshalZones (1) + 21 MarshalZone entries (5 bytes each) following the 19
+// bytes of fields before them.
 const SESSION_SAFETY_CAR_STATUS_OFFSET = 124;
+const SESSION_NUM_WEATHER_FORECAST_OFFSET = 126;
+const SESSION_WEATHER_FORECAST_OFFSET = 127;
+const WEATHER_FORECAST_SAMPLE_SIZE = 8;
+const MAX_WEATHER_FORECAST_SAMPLES = 64;
+// Covers every field this app reads, through the last weather forecast sample
+// (body offset 127 + 64*8 = 639); the real packet is actually quite a bit larger
+// (many more fields follow), but matchesExpectedSize only enforces a minimum here.
+export const SESSION_PACKET_MIN_SIZE = HEADER_SIZE + 640;
 // Motion Ex carries only the player's own car (no 24-car array): header + a fixed
 // 244-byte body, per the f1-packets 2026.1.0 reference.
 export const MOTION_EX_PACKET_SIZE = HEADER_SIZE + 244;
@@ -88,11 +112,42 @@ export interface PacketHeader {
   playerCarIndex: number;
 }
 
+/** One zone of the track with its own flag status, read from the Session packet. */
+export interface MarshalZoneEntry {
+  /** Fraction of the lap (0-1) where this zone starts. */
+  zoneStart: number;
+  /** -1 = unknown, 0 = none, 1 = green, 2 = blue, 3 = yellow, 4 = red. */
+  zoneFlag: number;
+}
+
+/** One upcoming weather sample, read from the Session packet's forecast array. */
+export interface WeatherForecastSample {
+  sessionType: number;
+  timeOffsetMin: number;
+  weather: number;
+  trackTemperature: number;
+  airTemperature: number;
+  rainPercentage: number;
+}
+
 export interface SessionPacket {
   track: number;
   sessionType: number;
   /** 0 = none, 1 = full safety car, 2 = virtual safety car, 3 = formation lap. */
   safetyCarStatus: number;
+  /** 0 = clear, 1 = light cloud, 2 = overcast, 3 = light rain, 4 = heavy rain, 5 = storm. */
+  weather: number;
+  trackTemperature: number;
+  airTemperature: number;
+  totalLaps: number;
+  /** Meters. */
+  trackLength: number;
+  /** km/h. */
+  pitSpeedLimit: number;
+  sessionTimeLeftS: number;
+  sessionDurationS: number;
+  marshalZones: MarshalZoneEntry[];
+  weatherForecast: WeatherForecastSample[];
 }
 
 /** A session-wide race event worth surfacing to the engineer, parsed from the Event packet. */
@@ -256,11 +311,46 @@ export function matchesExpectedSize(packetId: number, length: number): boolean {
 
 export function readSessionPacket(buf: Uint8Array | Buffer): SessionPacket {
   const view = toDataView(buf);
+
+  const numMarshalZones = Math.min(view.getUint8(HEADER_SIZE + SESSION_NUM_MARSHAL_ZONES_OFFSET), MAX_MARSHAL_ZONES);
+  const marshalZones: MarshalZoneEntry[] = [];
+  for (let i = 0; i < numMarshalZones; i++) {
+    const offset = HEADER_SIZE + SESSION_MARSHAL_ZONES_OFFSET + i * MARSHAL_ZONE_SIZE;
+    marshalZones.push({ zoneStart: view.getFloat32(offset, true), zoneFlag: view.getInt8(offset + 4) });
+  }
+
+  const numWeatherForecastSamples = Math.min(
+    view.getUint8(HEADER_SIZE + SESSION_NUM_WEATHER_FORECAST_OFFSET),
+    MAX_WEATHER_FORECAST_SAMPLES
+  );
+  const weatherForecast: WeatherForecastSample[] = [];
+  for (let i = 0; i < numWeatherForecastSamples; i++) {
+    const offset = HEADER_SIZE + SESSION_WEATHER_FORECAST_OFFSET + i * WEATHER_FORECAST_SAMPLE_SIZE;
+    weatherForecast.push({
+      sessionType: view.getUint8(offset + 0),
+      timeOffsetMin: view.getUint8(offset + 1),
+      weather: view.getUint8(offset + 2),
+      trackTemperature: view.getInt8(offset + 3),
+      airTemperature: view.getInt8(offset + 5),
+      rainPercentage: view.getUint8(offset + 7),
+    });
+  }
+
   return {
     // Same already-verified Session struct as track (one byte earlier in it).
     sessionType: view.getUint8(HEADER_SIZE + 6),
     track: view.getInt8(HEADER_SIZE + 7),
     safetyCarStatus: view.getUint8(HEADER_SIZE + SESSION_SAFETY_CAR_STATUS_OFFSET),
+    weather: view.getUint8(HEADER_SIZE + SESSION_WEATHER_OFFSET),
+    trackTemperature: view.getInt8(HEADER_SIZE + SESSION_TRACK_TEMPERATURE_OFFSET),
+    airTemperature: view.getInt8(HEADER_SIZE + SESSION_AIR_TEMPERATURE_OFFSET),
+    totalLaps: view.getUint8(HEADER_SIZE + SESSION_TOTAL_LAPS_OFFSET),
+    trackLength: view.getUint16(HEADER_SIZE + SESSION_TRACK_LENGTH_OFFSET, true),
+    pitSpeedLimit: view.getUint8(HEADER_SIZE + SESSION_PIT_SPEED_LIMIT_OFFSET),
+    sessionTimeLeftS: view.getUint16(HEADER_SIZE + SESSION_SESSION_TIME_LEFT_OFFSET, true),
+    sessionDurationS: view.getUint16(HEADER_SIZE + SESSION_SESSION_DURATION_OFFSET, true),
+    marshalZones,
+    weatherForecast,
   };
 }
 

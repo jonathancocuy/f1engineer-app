@@ -71,7 +71,9 @@ export default function PitWallScreen() {
         <NavRow icon="car-sport-outline" title={t('nav.car')} subtitle={t('pitWall.carSubtitle')} onPress={() => router.push('/car')} />
         <NavRow icon="ellipse-outline" title={t('nav.tyres')} subtitle={t('pitWall.tyresSubtitle')} onPress={() => router.push('/tyres')} />
         <NavRow icon="list-outline" title={t('nav.positions')} subtitle={t('pitWall.positionsSubtitle')} onPress={() => router.push('/positions')} />
-        <NavRow icon="analytics-outline" title={t('nav.analysis')} subtitle={t('pitWall.analysisSubtitle')} onPress={() => router.push('/analysis')} isLast />
+        <NavRow icon="analytics-outline" title={t('nav.analysis')} subtitle={t('pitWall.analysisSubtitle')} onPress={() => router.push('/analysis')} />
+        <NavRow icon="partly-sunny-outline" title={t('nav.environment')} subtitle={t('pitWall.environmentSubtitle')} onPress={() => router.push('/environment')} />
+        <NavRow icon="flag-outline" title={t('nav.race')} subtitle={t('pitWall.raceSubtitle')} onPress={() => router.push('/race')} isLast />
       </NavGroup>
     </ScrollView>
   );

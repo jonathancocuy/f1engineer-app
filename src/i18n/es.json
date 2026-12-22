@@ -47,7 +47,9 @@
     "car": "Carro",
     "tyres": "Neumáticos",
     "positions": "Posiciones",
-    "analysis": "Análisis"
+    "analysis": "Análisis",
+    "environment": "Clima",
+    "race": "Carrera"
   },
   "pitWall": {
     "telemetrySubtitle": "Velocidad, marcha, RPM",
@@ -55,6 +57,8 @@
     "tyresSubtitle": "Presión, temperatura, desgaste",
     "positionsSubtitle": "Clasificación en vivo y final",
     "analysisSubtitle": "Comparar vueltas curva a curva",
+    "environmentSubtitle": "Clima actual y pronóstico",
+    "raceSubtitle": "Vueltas, tiempo restante y banderas",
     "lastLap": "Última vuelta registrada",
     "noLapsYet": "Jugá una vuelta para ver tus datos acá."
   },
@@ -246,5 +250,35 @@
   },
   "analysis": {
     "pickFromHistory": "Elegí una vuelta desde Historial para compararla con la mejor vuelta."
+  },
+  "environment": {
+    "sectionCurrent": "Condiciones actuales",
+    "sectionForecast": "Pronóstico",
+    "weatherLabel": "Clima",
+    "trackTemperature": "Temperatura de pista",
+    "airTemperature": "Temperatura del aire",
+    "rainChance": "Probabilidad de lluvia",
+    "weather": {
+      "unknown": "Clima #{{weather}}",
+      "0": "Despejado",
+      "1": "Parcialmente nublado",
+      "2": "Nublado",
+      "3": "Lluvia ligera",
+      "4": "Lluvia intensa",
+      "5": "Tormenta"
+    },
+    "forecastNow": "Ahora",
+    "forecastInMinutes": "+{{minutes}} min",
+    "noForecast": "Todavía no llegó el pronóstico."
+  },
+  "race": {
+    "sectionSession": "Sesión",
+    "sectionFlags": "Banderas por zona",
+    "totalLaps": "Vueltas totales",
+    "trackLength": "Longitud de pista",
+    "pitSpeedLimit": "Límite en pits",
+    "sessionTimeLeft": "Tiempo restante",
+    "zone": "Zona {{number}}",
+    "noFlags": "Todavía no hay datos de zonas."
   }
 }

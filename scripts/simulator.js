@@ -75,13 +75,47 @@ function buildPositions(playerPosition) {
 (async () => {
   console.log(`Simulating telemetry to ${HOST}:${PORT}`);
 
-  // Must be at least HEADER_SIZE + 125 to hold m_safetyCarStatus (body offset 124).
-  const SESSION_PACKET_SIZE = 160;
-  async function sendSession(safetyCarStatus) {
+  // Must be at least HEADER_SIZE + 640 to hold the last weather forecast sample
+  // (body offset 127 + 64*8 - 1 = 638).
+  const SESSION_PACKET_SIZE = HEADER_SIZE + 640;
+  async function sendSession(safetyCarStatus, sessionTimeLeftS) {
     const session = packet(1, SESSION_PACKET_SIZE);
+    session.writeUInt8(3, HEADER_SIZE + 0); // weather: light rain, to exercise the Clima screen
+    session.writeInt8(28, HEADER_SIZE + 1); // trackTemperature
+    session.writeInt8(21, HEADER_SIZE + 2); // airTemperature
+    session.writeUInt8(laps.length, HEADER_SIZE + 3); // totalLaps
+    session.writeUInt16LE(LAP_LENGTH_M, HEADER_SIZE + 4); // trackLength
     session.writeUInt8(15, HEADER_SIZE + 6); // session type: Race (2026 SessionType enum: 10 is now Sprint Shootout 1)
     session.writeInt8(99, HEADER_SIZE + 7); // fake track id, so simulated laps never mix with real best times
+    session.writeUInt8(0, HEADER_SIZE + 8); // formula
+    session.writeUInt16LE(sessionTimeLeftS ?? 1800, HEADER_SIZE + 9);
+    session.writeUInt16LE(1800, HEADER_SIZE + 11); // sessionDuration
+    session.writeUInt8(80, HEADER_SIZE + 13); // pitSpeedLimit
+
+    // Two marshal zones, one flagged yellow, to exercise the Carrera screen.
+    session.writeUInt8(2, HEADER_SIZE + 18); // numMarshalZones
+    session.writeFloatLE(0.3, HEADER_SIZE + 19);
+    session.writeInt8(3, HEADER_SIZE + 19 + 4); // zone 0: yellow
+    session.writeFloatLE(0.7, HEADER_SIZE + 19 + 5);
+    session.writeInt8(0, HEADER_SIZE + 19 + 5 + 4); // zone 1: none
+
     session.writeUInt8(safetyCarStatus, HEADER_SIZE + 124);
+
+    // Two forecast samples (now, and in 30 minutes) so the forecast list has something to show.
+    session.writeUInt8(2, HEADER_SIZE + 126); // numWeatherForecastSamples
+    session.writeUInt8(15, HEADER_SIZE + 127); // sample 0 sessionType
+    session.writeUInt8(0, HEADER_SIZE + 127 + 1); // sample 0 timeOffsetMin: now
+    session.writeUInt8(3, HEADER_SIZE + 127 + 2); // sample 0 weather
+    session.writeInt8(28, HEADER_SIZE + 127 + 3);
+    session.writeInt8(21, HEADER_SIZE + 127 + 5);
+    session.writeUInt8(60, HEADER_SIZE + 127 + 7); // sample 0 rainPercentage
+    session.writeUInt8(15, HEADER_SIZE + 127 + 8);
+    session.writeUInt8(30, HEADER_SIZE + 127 + 8 + 1); // sample 1 timeOffsetMin
+    session.writeUInt8(4, HEADER_SIZE + 127 + 8 + 2); // sample 1 weather: heavy rain
+    session.writeInt8(27, HEADER_SIZE + 127 + 8 + 3);
+    session.writeInt8(20, HEADER_SIZE + 127 + 8 + 5);
+    session.writeUInt8(90, HEADER_SIZE + 127 + 8 + 7);
+
     await out(session);
   }
   async function sendEvent(code, writeDetails) {
@@ -119,9 +153,6 @@ function buildPositions(playerPosition) {
     }
     await out(classification);
   }
-  await sendSession(0);
-  await sendParticipants();
-
   // Sector times deliberately differ lap to lap (not an even split) so each
   // sector gets its own best/good/bad classification, like the real game:
   // lap 2 has the best S2 of the three but the worst S1 and S3; lap 3 then
@@ -132,6 +163,9 @@ function buildPositions(playerPosition) {
     { late: 20, sectors: [36300, 36900, 36700] },
   ];
   for (const lap of laps) lap.time = lap.sectors[0] + lap.sectors[1] + lap.sectors[2];
+
+  await sendSession(0);
+  await sendParticipants();
   let last = 0;
   let totalDistance = 0;
   // Simulates a single impact (not gradual wear) partway through lap 2, to exercise
