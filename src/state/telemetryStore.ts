@@ -5,6 +5,7 @@ import { computeDeltaMs, computeWorseningSegments, type LiveSample } from '../te
 import { appendColoredPoint, buildColoredSegments, pointsToPath, type ColoredSegment } from '../telemetry/geometry';
 import type {
   CarDamageData,
+  CarSetupData,
   CarStatusData,
   CarTelemetryData,
   EventPayload,
@@ -15,7 +16,11 @@ import type {
   MotionData,
   MotionExData,
   ParticipantData,
+  SessionHistoryData,
   SessionPacket,
+  TyreSetEntry,
+  TyreSetsData,
+  TyreStintEntry,
   WeatherForecastSample,
   WheelValues,
 } from '../telemetry/packets';
@@ -86,6 +91,12 @@ export interface LiveState {
   carStatus: CarStatusData | null;
   /** Latest car damage reading, for the Carro and Neumáticos screens. */
   carDamage: CarDamageData | null;
+  /** Latest car setup (wings, diff, suspension, brakes, tyre pressures...), for the Setup screen. */
+  carSetup: CarSetupData | null;
+  /** The player's 20 available tyre sets, for the Setup screen. */
+  tyreSets: TyreSetEntry[];
+  /** This session's tyre stints so far (compound used, lap it ended on), for the Setup screen. */
+  tyreStints: TyreStintEntry[];
   /** This device's own car, as reported in every packet's header. */
   playerCarIndex: number;
   /** Grid info (driver names...) for every car, indexed by car index. */
@@ -146,6 +157,9 @@ const initialState: LiveState = {
   telemetry: INITIAL_TELEMETRY,
   carStatus: null,
   carDamage: null,
+  carSetup: null,
+  tyreSets: [],
+  tyreStints: [],
   playerCarIndex: 0,
   participants: null,
   livePositions: null,
@@ -384,6 +398,22 @@ export function ingestCarDamage(data: CarDamageData) {
   setState({ carDamage: data });
 }
 
+export function ingestCarSetup(data: CarSetupData) {
+  setState({ carSetup: data });
+}
+
+export function ingestTyreSets(data: TyreSetsData, playerCarIndex: number) {
+  // The game sends Tyre Sets for whichever car the UI is viewing; only the
+  // player's own car is relevant here.
+  if (data.carIndex !== playerCarIndex) return;
+  setState({ tyreSets: data.tyreSets });
+}
+
+export function ingestSessionHistory(data: SessionHistoryData, playerCarIndex: number) {
+  if (data.carIndex !== playerCarIndex) return;
+  setState({ tyreStints: data.tyreStints });
+}
+
 export function ingestPlayerCarIndex(index: number) {
   if (index === state.playerCarIndex) return;
   setState({ playerCarIndex: index });
@@ -428,6 +458,8 @@ export function resetSessionIfChanged(uid: bigint) {
     crashWarning: false,
     offTrackWarning: false,
     wheelLockupWarning: false,
+    tyreSets: [],
+    tyreStints: [],
   });
 }
 

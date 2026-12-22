@@ -49,7 +49,8 @@
     "positions": "Posiciones",
     "analysis": "Análisis",
     "environment": "Clima",
-    "race": "Carrera"
+    "race": "Carrera",
+    "setup": "Configuración"
   },
   "pitWall": {
     "telemetrySubtitle": "Velocidad, marcha, RPM",
@@ -59,6 +60,7 @@
     "analysisSubtitle": "Comparar vueltas curva a curva",
     "environmentSubtitle": "Clima actual y pronóstico",
     "raceSubtitle": "Vueltas, tiempo restante y banderas",
+    "setupSubtitle": "Configuración del auto y neumáticos",
     "lastLap": "Última vuelta registrada",
     "noLapsYet": "Jugá una vuelta para ver tus datos acá."
   },
@@ -280,5 +282,44 @@
     "sessionTimeLeft": "Tiempo restante",
     "zone": "Zona {{number}}",
     "noFlags": "Todavía no hay datos de zonas."
+  },
+  "setup": {
+    "sectionAero": "Aerodinámica",
+    "frontWing": "Alerón delantero",
+    "rearWing": "Alerón trasero",
+    "sectionDifferential": "Diferencial",
+    "onThrottle": "Con acelerador",
+    "offThrottle": "Sin acelerador",
+    "sectionSuspension": "Suspensión",
+    "frontCamber": "Camber delantero",
+    "rearCamber": "Camber trasero",
+    "frontToe": "Convergencia delantera",
+    "rearToe": "Convergencia trasera",
+    "frontSuspension": "Suspensión delantera",
+    "rearSuspension": "Suspensión trasera",
+    "frontAntiRollBar": "Barra estabilizadora del.",
+    "rearAntiRollBar": "Barra estabilizadora tras.",
+    "frontRideHeight": "Altura delantera",
+    "rearRideHeight": "Altura trasera",
+    "sectionBrakes": "Frenos",
+    "brakePressure": "Presión de frenos",
+    "brakeBias": "Reparto de frenada",
+    "engineBraking": "Freno motor",
+    "sectionTyrePressure": "Presión de neumáticos",
+    "sectionFuel": "Combustible y lastre",
+    "ballast": "Lastre",
+    "fuelLoad": "Carga de combustible",
+    "sectionTyreSets": "Juegos de neumáticos",
+    "available": "Disponible",
+    "fitted": "Puesto",
+    "wear": "Desgaste",
+    "usableLife": "Vida útil",
+    "lapDelta": "Delta por vuelta",
+    "noTyreSets": "Todavía no llegaron los juegos de neumáticos.",
+    "sectionStints": "Stints",
+    "stint": "Stint {{number}}",
+    "stintEndedLap": "Hasta la vuelta {{lap}}",
+    "noStints": "Todavía no hay stints registrados.",
+    "waiting": "Esperando telemetría..."
   }
 }

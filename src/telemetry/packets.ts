@@ -89,16 +89,42 @@ export const MOTION_EX_PACKET_SIZE = HEADER_SIZE + 244;
 // acceleration and wheel_speed (4 wheels x 4 bytes, x4 fields = 64 bytes).
 const MOTION_EX_WHEEL_SLIP_RATIO_OFFSET = 64;
 
+// Car Setup, Tyre Sets and Session History, per the f1-packets 2026.1.0 reference,
+// same caveat as the rest of this file. Car Setup is a 24-car array, like Car
+// Telemetry/Status/Damage; Tyre Sets and Session History each carry just ONE car
+// (identified by their own carIdx byte), not a 24-car array — the game sends them
+// per car the UI is currently viewing, which for this app is always the player's.
+export const CAR_SETUP_CAR_BLOCK_SIZE = 50;
+export const CAR_SETUP_PACKET_SIZE = HEADER_SIZE + CARS * CAR_SETUP_CAR_BLOCK_SIZE + 4; // + nextFrontWingValue
+
+const TYRE_SET_SIZE = 10;
+export const TYRE_SETS_COUNT = 20;
+export const TYRE_SETS_PACKET_SIZE = HEADER_SIZE + 1 + TYRE_SETS_COUNT * TYRE_SET_SIZE + 1; // carIdx + 20 sets + fittedIdx
+
+const LAP_HISTORY_SIZE = 14;
+const LAP_HISTORY_COUNT = 100;
+const TYRE_STINT_HISTORY_SIZE = 3;
+export const TYRE_STINT_HISTORY_COUNT = 8;
+// carIdx + numLaps + numTyreStints + 4 best-lap/sector lap-number bytes = 7 bytes
+// before the (unparsed, kept local instead - see readSessionHistoryData) lap array.
+const SESSION_HISTORY_HEADER_FIELDS_SIZE = 7;
+const SESSION_HISTORY_LAP_ARRAY_SIZE = LAP_HISTORY_COUNT * LAP_HISTORY_SIZE;
+export const SESSION_HISTORY_PACKET_SIZE =
+  HEADER_SIZE + SESSION_HISTORY_HEADER_FIELDS_SIZE + SESSION_HISTORY_LAP_ARRAY_SIZE + TYRE_STINT_HISTORY_COUNT * TYRE_STINT_HISTORY_SIZE;
+
 export enum PacketId {
   Motion = 0,
   Session = 1,
   Lap = 2,
   Event = 3,
   Participants = 4,
+  CarSetup = 5,
   CarTelemetry = 6,
   CarStatus = 7,
   FinalClassification = 8,
   CarDamage = 10,
+  SessionHistory = 11,
+  TyreSets = 12,
   MotionEx = 13,
 }
 
@@ -223,6 +249,71 @@ export interface MotionExData {
   wheelSlipRatio: WheelValues;
 }
 
+export interface CarSetupData {
+  frontWing: number;
+  rearWing: number;
+  onThrottle: number;
+  offThrottle: number;
+  frontCamber: number;
+  rearCamber: number;
+  frontToe: number;
+  rearToe: number;
+  frontSuspension: number;
+  rearSuspension: number;
+  frontAntiRollBar: number;
+  rearAntiRollBar: number;
+  frontSuspensionHeight: number;
+  rearSuspensionHeight: number;
+  brakePressure: number;
+  brakeBias: number;
+  engineBraking: number;
+  /** PSI, RL/RR/FL/FR. */
+  tyresPressure: WheelValues;
+  ballast: number;
+  /** kg. */
+  fuelLoad: number;
+}
+
+/** One of a car's 20 available tyre sets, read from the Tyre Sets packet. */
+export interface TyreSetEntry {
+  actualCompound: number;
+  visualCompound: number;
+  /** 0-100, percentage worn. */
+  wear: number;
+  available: boolean;
+  /** 0 = not recommended for this session, otherwise a session-type hint. */
+  recommendedSession: number;
+  /** Laps this set is expected to last. */
+  lifeSpan: number;
+  /** Laps left before it's unusable. */
+  usableLife: number;
+  /** Estimated lap time delta vs. the fastest available set, in ms. */
+  lapDeltaTimeMs: number;
+  fitted: boolean;
+}
+
+export interface TyreSetsData {
+  carIndex: number;
+  tyreSets: TyreSetEntry[];
+  fittedIndex: number;
+}
+
+/** One stint of the session, read from the Session History packet's tyre stint array. */
+export interface TyreStintEntry {
+  /** Lap this stint ended on (or the current lap, while it's still ongoing). */
+  endLap: number;
+  actualCompound: number;
+  visualCompound: number;
+}
+
+export interface SessionHistoryData {
+  carIndex: number;
+  numLaps: number;
+  numTyreStints: number;
+  bestLapTimeLapNum: number;
+  tyreStints: TyreStintEntry[];
+}
+
 export interface CarStatusData {
   tractionControl: number;
   antiLockBrakes: boolean;
@@ -297,6 +388,12 @@ export function expectedSize(packetId: number): number | { min: number } | null 
       return FINAL_CLASSIFICATION_PACKET_SIZE;
     case PacketId.MotionEx:
       return MOTION_EX_PACKET_SIZE;
+    case PacketId.CarSetup:
+      return CAR_SETUP_PACKET_SIZE;
+    case PacketId.TyreSets:
+      return TYRE_SETS_PACKET_SIZE;
+    case PacketId.SessionHistory:
+      return SESSION_HISTORY_PACKET_SIZE;
     default:
       return null;
   }
@@ -507,6 +604,86 @@ export function readMotionExData(buf: Uint8Array | Buffer): MotionExData {
       view.getFloat32(offset + 8, true),
       view.getFloat32(offset + 12, true),
     ],
+  };
+}
+
+export function readCarSetupData(buf: Uint8Array | Buffer, playerCarIndex: number): CarSetupData {
+  const view = toDataView(buf);
+  const offset = HEADER_SIZE + playerCarIndex * CAR_SETUP_CAR_BLOCK_SIZE;
+  return {
+    frontWing: view.getUint8(offset + 0),
+    rearWing: view.getUint8(offset + 1),
+    onThrottle: view.getUint8(offset + 2),
+    offThrottle: view.getUint8(offset + 3),
+    frontCamber: view.getFloat32(offset + 4, true),
+    rearCamber: view.getFloat32(offset + 8, true),
+    frontToe: view.getFloat32(offset + 12, true),
+    rearToe: view.getFloat32(offset + 16, true),
+    frontSuspension: view.getUint8(offset + 20),
+    rearSuspension: view.getUint8(offset + 21),
+    frontAntiRollBar: view.getUint8(offset + 22),
+    rearAntiRollBar: view.getUint8(offset + 23),
+    frontSuspensionHeight: view.getUint8(offset + 24),
+    rearSuspensionHeight: view.getUint8(offset + 25),
+    brakePressure: view.getUint8(offset + 26),
+    brakeBias: view.getUint8(offset + 27),
+    engineBraking: view.getUint8(offset + 28),
+    tyresPressure: [
+      view.getFloat32(offset + 29, true),
+      view.getFloat32(offset + 33, true),
+      view.getFloat32(offset + 37, true),
+      view.getFloat32(offset + 41, true),
+    ],
+    ballast: view.getUint8(offset + 45),
+    fuelLoad: view.getFloat32(offset + 46, true),
+  };
+}
+
+export function readTyreSetsData(buf: Uint8Array | Buffer): TyreSetsData {
+  const view = toDataView(buf);
+  const carIndex = view.getUint8(HEADER_SIZE);
+  const tyreSets: TyreSetEntry[] = [];
+  for (let i = 0; i < TYRE_SETS_COUNT; i++) {
+    const offset = HEADER_SIZE + 1 + i * TYRE_SET_SIZE;
+    tyreSets.push({
+      actualCompound: view.getUint8(offset + 0),
+      visualCompound: view.getUint8(offset + 1),
+      wear: view.getUint8(offset + 2),
+      available: view.getUint8(offset + 3) === 1,
+      recommendedSession: view.getUint8(offset + 4),
+      lifeSpan: view.getUint8(offset + 5),
+      usableLife: view.getUint8(offset + 6),
+      lapDeltaTimeMs: view.getInt16(offset + 7, true),
+      fitted: view.getUint8(offset + 9) === 1,
+    });
+  }
+  return {
+    carIndex,
+    tyreSets,
+    fittedIndex: view.getUint8(HEADER_SIZE + 1 + TYRE_SETS_COUNT * TYRE_SET_SIZE),
+  };
+}
+
+export function readSessionHistoryData(buf: Uint8Array | Buffer): SessionHistoryData {
+  const view = toDataView(buf);
+  const carIndex = view.getUint8(HEADER_SIZE);
+  const numTyreStints = view.getUint8(HEADER_SIZE + 2);
+  const tyreStintsOffset = HEADER_SIZE + SESSION_HISTORY_HEADER_FIELDS_SIZE + SESSION_HISTORY_LAP_ARRAY_SIZE;
+  const tyreStints: TyreStintEntry[] = [];
+  for (let i = 0; i < Math.min(numTyreStints, TYRE_STINT_HISTORY_COUNT); i++) {
+    const offset = tyreStintsOffset + i * TYRE_STINT_HISTORY_SIZE;
+    tyreStints.push({
+      endLap: view.getUint8(offset + 0),
+      actualCompound: view.getUint8(offset + 1),
+      visualCompound: view.getUint8(offset + 2),
+    });
+  }
+  return {
+    carIndex,
+    numLaps: view.getUint8(HEADER_SIZE + 1),
+    numTyreStints,
+    bestLapTimeLapNum: view.getUint8(HEADER_SIZE + 3),
+    tyreStints,
   };
 }
 
