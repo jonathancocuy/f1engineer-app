@@ -1,0 +1,405 @@
+import {
+  CAR_DAMAGE_CAR_BLOCK_SIZE,
+  CAR_DAMAGE_PACKET_SIZE,
+  CAR_STATUS_CAR_BLOCK_SIZE,
+  CAR_STATUS_PACKET_SIZE,
+  CARS,
+  EVENT_PACKET_SIZE,
+  FINAL_CLASSIFICATION_CAR_BLOCK_SIZE,
+  FINAL_CLASSIFICATION_PACKET_SIZE,
+  HEADER_SIZE,
+  LAP_CAR_BLOCK_SIZE,
+  LAP_PACKET_SIZE,
+  MOTION_CAR_BLOCK_SIZE,
+  MOTION_PACKET_SIZE,
+  PacketId,
+  PARTICIPANTS_CAR_BLOCK_SIZE,
+  PARTICIPANTS_PACKET_SIZE,
+  SESSION_PACKET_MIN_SIZE,
+  TELEMETRY_CAR_BLOCK_SIZE,
+  TELEMETRY_PACKET_SIZE,
+  expectedSize,
+  matchesExpectedSize,
+  readAllCarPositions,
+  readCarDamageData,
+  readCarStatusData,
+  readCarTelemetryData,
+  readEventPacket,
+  readFinalClassificationPacket,
+  readHeader,
+  readLapData,
+  readMotionData,
+  readParticipantsPacket,
+  readSessionPacket,
+} from './packets';
+
+function makeHeader(buf: Uint8Array, packetId: number, playerCarIndex = 0, sessionUid = 123456789n): void {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  view.setUint16(0, 2026, true);
+  view.setUint8(6, packetId);
+  view.setBigUint64(7, sessionUid, true);
+  view.setUint8(27, playerCarIndex);
+}
+
+describe('readHeader', () => {
+  it('reads format, packet id, session uid and player car index', () => {
+    const buf = new Uint8Array(HEADER_SIZE);
+    makeHeader(buf, PacketId.Lap, 3, 999n);
+
+    const header = readHeader(buf);
+    expect(header.packetFormat).toBe(2026);
+    expect(header.packetId).toBe(PacketId.Lap);
+    expect(header.sessionUid).toBe(999n);
+    expect(header.playerCarIndex).toBe(3);
+  });
+});
+
+describe('expectedSize / matchesExpectedSize', () => {
+  it('matches exact sizes for motion, lap and telemetry packets', () => {
+    expect(expectedSize(PacketId.Motion)).toBe(MOTION_PACKET_SIZE);
+    expect(expectedSize(PacketId.Lap)).toBe(LAP_PACKET_SIZE);
+    expect(expectedSize(PacketId.CarTelemetry)).toBe(TELEMETRY_PACKET_SIZE);
+
+    expect(matchesExpectedSize(PacketId.Motion, MOTION_PACKET_SIZE)).toBe(true);
+    expect(matchesExpectedSize(PacketId.Motion, MOTION_PACKET_SIZE + 1)).toBe(false);
+    expect(matchesExpectedSize(PacketId.Lap, LAP_PACKET_SIZE)).toBe(true);
+    expect(matchesExpectedSize(PacketId.Lap, LAP_PACKET_SIZE - 1)).toBe(false);
+  });
+
+  it('matches session packets by a minimum size, not an exact one', () => {
+    expect(expectedSize(PacketId.Session)).toEqual({ min: SESSION_PACKET_MIN_SIZE });
+    expect(matchesExpectedSize(PacketId.Session, SESSION_PACKET_MIN_SIZE)).toBe(true);
+    expect(matchesExpectedSize(PacketId.Session, SESSION_PACKET_MIN_SIZE + 50)).toBe(true);
+    expect(matchesExpectedSize(PacketId.Session, SESSION_PACKET_MIN_SIZE - 1)).toBe(false);
+  });
+
+  it('accepts any size for an unknown packet id', () => {
+    expect(expectedSize(99)).toBeNull();
+    expect(matchesExpectedSize(99, 1)).toBe(true);
+  });
+});
+
+describe('readSessionPacket', () => {
+  it('reads the track id, session type and safety car status', () => {
+    const buf = new Uint8Array(HEADER_SIZE + 200);
+    makeHeader(buf, PacketId.Session);
+    const view = new DataView(buf.buffer);
+    view.setUint8(HEADER_SIZE + 6, 10);
+    view.setInt8(HEADER_SIZE + 7, 99);
+    view.setUint8(HEADER_SIZE + 124, 2);
+
+    const session = readSessionPacket(buf);
+    expect(session.track).toBe(99);
+    expect(session.sessionType).toBe(10);
+    expect(session.safetyCarStatus).toBe(2);
+  });
+});
+
+describe('readLapData', () => {
+  it('reads a given car block at the right offset', () => {
+    const buf = new Uint8Array(LAP_PACKET_SIZE);
+    makeHeader(buf, PacketId.Lap);
+    const playerCarIndex = 5;
+    const offset = HEADER_SIZE + playerCarIndex * LAP_CAR_BLOCK_SIZE;
+    const view = new DataView(buf.buffer);
+    view.setUint32(offset + 0, 83456, true); // lastLapTimeMs
+    view.setUint32(offset + 4, 12345, true); // currentLapTimeMs
+    view.setUint16(offset + 8, 28174, true); // sector1TimeMSPart
+    view.setUint8(offset + 10, 0); // sector1TimeMinutesPart
+    view.setUint16(offset + 11, 1500, true); // sector2TimeMSPart
+    view.setUint8(offset + 13, 1); // sector2TimeMinutesPart
+    view.setFloat32(offset + 20, 1234.5, true); // lapDistance
+    view.setUint8(offset + 33, 4); // currentLapNum
+    view.setUint8(offset + 37, 1); // currentLapInvalid
+
+    const lap = readLapData(buf, playerCarIndex);
+    expect(lap.lastLapTimeMs).toBe(83456);
+    expect(lap.currentLapTimeMs).toBe(12345);
+    expect(lap.sector1TimeMs).toBe(28174);
+    expect(lap.sector2TimeMs).toBe(61500);
+    expect(lap.lapDistance).toBeCloseTo(1234.5);
+    expect(lap.currentLapNum).toBe(4);
+    expect(lap.currentLapInvalid).toBe(true);
+  });
+
+  it('does not read into a neighboring car block', () => {
+    const buf = new Uint8Array(LAP_PACKET_SIZE);
+    makeHeader(buf, PacketId.Lap);
+    const view = new DataView(buf.buffer);
+    const offsetCar0 = HEADER_SIZE;
+    const offsetCar1 = HEADER_SIZE + LAP_CAR_BLOCK_SIZE;
+    view.setUint32(offsetCar0 + 0, 11111, true);
+    view.setUint32(offsetCar1 + 0, 22222, true);
+
+    expect(readLapData(buf, 0).lastLapTimeMs).toBe(11111);
+    expect(readLapData(buf, 1).lastLapTimeMs).toBe(22222);
+  });
+});
+
+describe('readEventPacket', () => {
+  function makeEvent(code: string): Uint8Array {
+    const buf = new Uint8Array(EVENT_PACKET_SIZE);
+    makeHeader(buf, PacketId.Event);
+    for (let i = 0; i < 4; i++) buf[HEADER_SIZE + i] = code.charCodeAt(i);
+    return buf;
+  }
+
+  it('reads a red flag event', () => {
+    expect(readEventPacket(makeEvent('RDFL'))).toEqual({ kind: 'red-flag' });
+  });
+
+  it('reads a chequered flag event', () => {
+    expect(readEventPacket(makeEvent('CHQF'))).toEqual({ kind: 'chequered-flag' });
+  });
+
+  it('reads a safety car event with its type and sub-event', () => {
+    const buf = makeEvent('SCAR');
+    const view = new DataView(buf.buffer);
+    view.setUint8(HEADER_SIZE + 4, 1); // safetyCarType: virtual
+    view.setUint8(HEADER_SIZE + 5, 2); // eventType: returned
+
+    expect(readEventPacket(buf)).toEqual({ kind: 'safety-car', safetyCarType: 1, eventType: 2 });
+  });
+
+  it('returns null for an event code this app does not surface', () => {
+    expect(readEventPacket(makeEvent('SSTA'))).toBeNull();
+  });
+});
+
+describe('readCarTelemetryData', () => {
+  it('reads speed, throttle, brake and gear', () => {
+    const buf = new Uint8Array(TELEMETRY_PACKET_SIZE);
+    makeHeader(buf, PacketId.CarTelemetry);
+    const playerCarIndex = 2;
+    const offset = HEADER_SIZE + playerCarIndex * TELEMETRY_CAR_BLOCK_SIZE;
+    const view = new DataView(buf.buffer);
+    view.setUint16(offset + 0, 287, true);
+    view.setFloat32(offset + 2, 0.75, true);
+    view.setFloat32(offset + 10, 0.0, true);
+    view.setInt8(offset + 15, 6);
+    view.setUint16(offset + 16, 11250, true);
+
+    view.setUint8(offset + 18, 1); // drs
+    view.setUint16(offset + 22, 420, true); // brakesTemperature[RL]
+    view.setUint8(offset + 30, 95); // tyresSurfaceTemperature[RL]
+    view.setUint8(offset + 34, 90); // tyresInnerTemperature[RL]
+    view.setUint8(offset + 38, 108); // engineTemperature
+    view.setFloat32(offset + 39, 22.5, true); // tyresPressure[RL]
+    view.setInt8(TELEMETRY_PACKET_SIZE - 1, 5); // suggestedGear (packet-level tail)
+
+    const telemetry = readCarTelemetryData(buf, playerCarIndex);
+    expect(telemetry.speed).toBe(287);
+    expect(telemetry.throttle).toBeCloseTo(0.75);
+    expect(telemetry.brake).toBeCloseTo(0.0);
+    expect(telemetry.gear).toBe(6);
+    expect(telemetry.engineRpm).toBe(11250);
+    expect(telemetry.drs).toBe(true);
+    expect(telemetry.brakesTemperature[0]).toBe(420);
+    expect(telemetry.tyresSurfaceTemperature[0]).toBe(95);
+    expect(telemetry.tyresInnerTemperature[0]).toBe(90);
+    expect(telemetry.engineTemperature).toBe(108);
+    expect(telemetry.tyresPressure[0]).toBeCloseTo(22.5);
+    expect(telemetry.suggestedGear).toBe(5);
+  });
+
+  it('reads a negative gear (reverse) correctly', () => {
+    const buf = new Uint8Array(TELEMETRY_PACKET_SIZE);
+    makeHeader(buf, PacketId.CarTelemetry);
+    const offset = HEADER_SIZE;
+    const view = new DataView(buf.buffer);
+    view.setInt8(offset + 15, -1);
+
+    expect(readCarTelemetryData(buf, 0).gear).toBe(-1);
+  });
+});
+
+describe('readMotionData', () => {
+  it('reads world position X/Z', () => {
+    const buf = new Uint8Array(MOTION_PACKET_SIZE);
+    makeHeader(buf, PacketId.Motion);
+    const playerCarIndex = 1;
+    const offset = HEADER_SIZE + playerCarIndex * MOTION_CAR_BLOCK_SIZE;
+    const view = new DataView(buf.buffer);
+    view.setFloat32(offset + 0, 123.25, true);
+    view.setFloat32(offset + 8, -45.5, true);
+
+    const motion = readMotionData(buf, playerCarIndex);
+    expect(motion.x).toBeCloseTo(123.25);
+    expect(motion.z).toBeCloseTo(-45.5);
+  });
+});
+
+describe('readCarStatusData', () => {
+  it('reads fuel, ERS, assists and tyre compound fields', () => {
+    const buf = new Uint8Array(CAR_STATUS_PACKET_SIZE);
+    makeHeader(buf, PacketId.CarStatus);
+    const playerCarIndex = 3;
+    const offset = HEADER_SIZE + playerCarIndex * CAR_STATUS_CAR_BLOCK_SIZE;
+    const view = new DataView(buf.buffer);
+    view.setUint8(offset + 0, 1); // tractionControl
+    view.setUint8(offset + 1, 1); // antiLockBrakes
+    view.setUint8(offset + 2, 2); // fuelMix
+    view.setUint8(offset + 3, 58); // frontBrakeBias
+    view.setUint8(offset + 4, 0); // pitLimiterStatus
+    view.setFloat32(offset + 5, 42.5, true); // fuelInTank
+    view.setFloat32(offset + 13, 18.2, true); // fuelRemainingLaps
+    view.setUint16(offset + 17, 13000, true); // maxRpm
+    view.setUint8(offset + 22, 1); // drsAllowed
+    view.setUint8(offset + 25, 16); // actualTyreCompound
+    view.setUint8(offset + 26, 17); // visualTyreCompound
+    view.setUint8(offset + 27, 7); // tyresAgeLaps
+    view.setInt8(offset + 28, 2); // vehicleFiaFlags
+    view.setFloat32(offset + 29, 560000, true); // enginePowerIce
+    view.setFloat32(offset + 33, 120000, true); // enginePowerMguk
+    view.setFloat32(offset + 37, 3500000, true); // ersStoreEnergy
+    view.setUint8(offset + 41, 2); // ersDeployMode
+    view.setFloat32(offset + 42, 80000, true); // ersHarvestedThisLapMguk
+    view.setFloat32(offset + 46, 40000, true); // ersHarvestedThisLapMguh
+    view.setFloat32(offset + 54, 150000, true); // ersDeployedThisLap
+
+    const status = readCarStatusData(buf, playerCarIndex);
+    expect(status.tractionControl).toBe(1);
+    expect(status.antiLockBrakes).toBe(true);
+    expect(status.fuelMix).toBe(2);
+    expect(status.frontBrakeBias).toBe(58);
+    expect(status.pitLimiterStatus).toBe(false);
+    expect(status.fuelInTank).toBeCloseTo(42.5);
+    expect(status.fuelRemainingLaps).toBeCloseTo(18.2);
+    expect(status.maxRpm).toBe(13000);
+    expect(status.drsAllowed).toBe(true);
+    expect(status.actualTyreCompound).toBe(16);
+    expect(status.visualTyreCompound).toBe(17);
+    expect(status.tyresAgeLaps).toBe(7);
+    expect(status.vehicleFiaFlags).toBe(2);
+    expect(status.enginePowerIce).toBeCloseTo(560000);
+    expect(status.enginePowerMguk).toBeCloseTo(120000);
+    expect(status.ersStoreEnergy).toBeCloseTo(3500000);
+    expect(status.ersDeployMode).toBe(2);
+    expect(status.ersHarvestedThisLapMguk).toBeCloseTo(80000);
+    expect(status.ersHarvestedThisLapMguh).toBeCloseTo(40000);
+    expect(status.ersDeployedThisLap).toBeCloseTo(150000);
+  });
+});
+
+describe('readCarDamageData', () => {
+  it('reads tyre wear/damage and body damage fields', () => {
+    const buf = new Uint8Array(CAR_DAMAGE_PACKET_SIZE);
+    makeHeader(buf, PacketId.CarDamage);
+    const playerCarIndex = 1;
+    const offset = HEADER_SIZE + playerCarIndex * CAR_DAMAGE_CAR_BLOCK_SIZE;
+    const view = new DataView(buf.buffer);
+    view.setFloat32(offset + 0, 12.5, true); // tyresWear[RL]
+    view.setUint8(offset + 16, 3); // tyresDamage[RL]
+    view.setUint8(offset + 20, 1); // brakesDamage[RL]
+    view.setUint8(offset + 24, 0); // tyresBlisters[RL]
+    view.setUint8(offset + 28, 10); // frontLeftWingDamage
+    view.setUint8(offset + 29, 5); // frontRightWingDamage
+    view.setUint8(offset + 30, 0); // rearWingDamage
+    view.setUint8(offset + 31, 2); // floorDamage
+    view.setUint8(offset + 32, 1); // diffuserDamage
+    view.setUint8(offset + 33, 0); // sidepodDamage
+    view.setUint8(offset + 34, 1); // drsFault
+    view.setUint8(offset + 35, 0); // ersFault
+    view.setUint8(offset + 36, 0); // gearBoxDamage
+    view.setUint8(offset + 37, 0); // engineDamage
+    view.setUint8(offset + 44, 0); // engineBlown
+    view.setUint8(offset + 45, 1); // engineSeized
+
+    const damage = readCarDamageData(buf, playerCarIndex);
+    expect(damage.tyresWear[0]).toBeCloseTo(12.5);
+    expect(damage.tyresDamage[0]).toBe(3);
+    expect(damage.brakesDamage[0]).toBe(1);
+    expect(damage.tyresBlisters[0]).toBe(0);
+    expect(damage.frontLeftWingDamage).toBe(10);
+    expect(damage.frontRightWingDamage).toBe(5);
+    expect(damage.rearWingDamage).toBe(0);
+    expect(damage.floorDamage).toBe(2);
+    expect(damage.diffuserDamage).toBe(1);
+    expect(damage.sidepodDamage).toBe(0);
+    expect(damage.drsFault).toBe(true);
+    expect(damage.ersFault).toBe(false);
+    expect(damage.gearBoxDamage).toBe(0);
+    expect(damage.engineDamage).toBe(0);
+    expect(damage.engineBlown).toBe(false);
+    expect(damage.engineSeized).toBe(true);
+  });
+});
+
+describe('packet sizes', () => {
+  it('derives packet sizes from header + per-car blocks + footer bytes', () => {
+    expect(LAP_PACKET_SIZE).toBe(HEADER_SIZE + CARS * LAP_CAR_BLOCK_SIZE + 2);
+    expect(TELEMETRY_PACKET_SIZE).toBe(HEADER_SIZE + CARS * TELEMETRY_CAR_BLOCK_SIZE + 3);
+    expect(MOTION_PACKET_SIZE).toBe(HEADER_SIZE + CARS * MOTION_CAR_BLOCK_SIZE);
+    expect(CAR_STATUS_PACKET_SIZE).toBe(HEADER_SIZE + CARS * CAR_STATUS_CAR_BLOCK_SIZE);
+    expect(CAR_DAMAGE_PACKET_SIZE).toBe(HEADER_SIZE + CARS * CAR_DAMAGE_CAR_BLOCK_SIZE);
+    expect(PARTICIPANTS_PACKET_SIZE).toBe(HEADER_SIZE + 1 + CARS * PARTICIPANTS_CAR_BLOCK_SIZE);
+    expect(FINAL_CLASSIFICATION_PACKET_SIZE).toBe(HEADER_SIZE + 1 + CARS * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE);
+  });
+});
+
+describe('readAllCarPositions', () => {
+  it('reads position, interval and gap to leader for every car from the Lap packet', () => {
+    const buf = new Uint8Array(LAP_PACKET_SIZE);
+    makeHeader(buf, PacketId.Lap);
+    const view = new DataView(buf.buffer);
+    const offset = HEADER_SIZE + 1 * LAP_CAR_BLOCK_SIZE;
+    view.setUint8(offset + 32, 2); // car_position
+    view.setUint16(offset + 14, 850, true); // interval to the car ahead (ms part)
+    view.setUint8(offset + 16, 0); // interval minutes part
+    view.setUint16(offset + 17, 1300, true); // gap to leader (ms part)
+    view.setUint8(offset + 19, 1); // gap to leader minutes part
+    view.setUint8(HEADER_SIZE + 0 * LAP_CAR_BLOCK_SIZE + 32, 1);
+    view.setUint8(HEADER_SIZE + 23 * LAP_CAR_BLOCK_SIZE + 32, 20);
+
+    const positions = readAllCarPositions(buf);
+    expect(positions).toHaveLength(CARS);
+    expect(positions[0]).toEqual({ position: 1, intervalMs: 0, gapToLeaderMs: 0 });
+    expect(positions[1]).toEqual({ position: 2, intervalMs: 850, gapToLeaderMs: 61300 });
+    expect(positions[23].position).toBe(20);
+  });
+});
+
+describe('readParticipantsPacket', () => {
+  it('reads name, team, race number and AI flag for every car', () => {
+    const buf = new Uint8Array(PARTICIPANTS_PACKET_SIZE);
+    makeHeader(buf, PacketId.Participants);
+    const view = new DataView(buf.buffer);
+    const offset = HEADER_SIZE + 1 + 2 * PARTICIPANTS_CAR_BLOCK_SIZE;
+    view.setUint8(offset + 0, 0); // ai_controlled: false (human)
+    view.setUint16(offset + 5, 42, true); // team_id
+    view.setUint8(offset + 8, 16); // race_number
+    const name = 'Pérez';
+    const nameBytes = [0x50, 0xc3, 0xa9, 0x72, 0x65, 0x7a]; // "Pérez" in UTF-8
+    nameBytes.forEach((byte, i) => view.setUint8(offset + 10 + i, byte));
+
+    const participants = readParticipantsPacket(buf);
+    expect(participants).toHaveLength(CARS);
+    expect(participants[2]).toEqual({ aiControlled: false, teamId: 42, raceNumber: 16, name });
+  });
+});
+
+describe('readFinalClassificationPacket', () => {
+  it('reads position, points, pit stops and result status for every car', () => {
+    const buf = new Uint8Array(FINAL_CLASSIFICATION_PACKET_SIZE);
+    makeHeader(buf, PacketId.FinalClassification);
+    const view = new DataView(buf.buffer);
+    const offset = HEADER_SIZE + 1 + 0 * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE;
+    view.setUint8(offset + 0, 1); // position
+    view.setUint8(offset + 3, 25); // points
+    view.setUint8(offset + 4, 2); // numPitStops
+    view.setUint8(offset + 5, 3); // resultStatus: finished
+    view.setUint32(offset + 7, 83421, true); // bestLapTimeMs
+    view.setFloat64(offset + 11, 5523.456, true); // totalRaceTimeS
+
+    const entries = readFinalClassificationPacket(buf);
+    expect(entries).toHaveLength(CARS);
+    expect(entries[0]).toEqual({
+      position: 1,
+      points: 25,
+      numPitStops: 2,
+      resultStatus: 3,
+      bestLapTimeMs: 83421,
+      totalRaceTimeS: 5523.456,
+    });
+  });
+});

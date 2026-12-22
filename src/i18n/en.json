@@ -1,0 +1,248 @@
+{
+  "warning": {
+    "wrongFormat": "Set \"UDP Format: 2026\" in the game's telemetry settings.",
+    "sizeMismatch": "Packet {{packetId}} is {{size}} bytes, which doesn't match what's expected.",
+    "dbSaveFailed": "Couldn't save the lap.",
+    "noRelayHost": "Set the relay's IP in Settings.",
+    "relayUnreachable": "Couldn't connect to the relay. Check that it's running and the IP in Settings."
+  },
+  "flags": {
+    "redFlag": "Red flag",
+    "chequeredFlag": "Chequered flag",
+    "safetyCarDeployed": "Safety Car deployed",
+    "safetyCarEnding": "Safety Car coming in",
+    "safetyCarEnded": "Safety Car withdrawn",
+    "safetyCarResume": "Racing resumes",
+    "safetyCarStatus": {
+      "1": "Safety Car",
+      "2": "Virtual Safety Car",
+      "3": "Formation lap"
+    }
+  },
+  "live": {
+    "waitingForTelemetry": "Waiting for telemetry...",
+    "noBestLap": "First lap on this track",
+    "crashDetected": "Crash detected!",
+    "sessionType": {
+      "practice": "Practice",
+      "qualifying": "Qualifying",
+      "sprint": "Sprint",
+      "race": "Race",
+      "timeTrial": "Time Trial",
+      "unknown": "Session"
+    },
+    "lapHeader": "Lap",
+    "lapTimeHeader": "Time",
+    "noSessionLaps": "No laps completed yet."
+  },
+  "nav": {
+    "pitWall": "Pit Wall",
+    "pitWallTab": "Pits",
+    "live": "Live",
+    "history": "History",
+    "settings": "Settings",
+    "telemetry": "Telemetry",
+    "car": "Car",
+    "tyres": "Tyres",
+    "positions": "Positions",
+    "analysis": "Analysis"
+  },
+  "pitWall": {
+    "telemetrySubtitle": "Speed, gear, RPM",
+    "carSubtitle": "Fuel and tyres",
+    "tyresSubtitle": "Pressure, temperature, wear",
+    "positionsSubtitle": "Live and final classification",
+    "analysisSubtitle": "Compare laps corner by corner",
+    "lastLap": "Last recorded lap",
+    "noLapsYet": "Play a lap to see your data here."
+  },
+  "positions": {
+    "livePositions": "Live positions",
+    "finalClassification": "Final classification",
+    "waiting": "Waiting for positions...",
+    "car": "Car {{number}}",
+    "pitStops": "stops",
+    "interval": "Interval",
+    "gap": "Leader",
+    "gapMode": {
+      "interval": "Interval",
+      "leader": "Leader",
+      "both": "Both"
+    },
+    "status": {
+      "dnf": "DNF",
+      "dsq": "DSQ",
+      "retired": "Retired"
+    }
+  },
+  "history": {
+    "empty": "No sessions saved yet.",
+    "invalid": "Invalid",
+    "lapsCount": "{{count}} laps",
+    "sessionTitle": "Session",
+    "noLaps": "This session has no saved laps.",
+    "lap": "Lap {{number}}"
+  },
+  "tracks": {
+    "unknown": "Track #{{track}}",
+    "0": "Melbourne",
+    "1": "Paul Ricard",
+    "2": "Shanghai",
+    "3": "Sakhir (Bahrain)",
+    "4": "Catalunya",
+    "5": "Monaco",
+    "6": "Montreal",
+    "7": "Silverstone",
+    "8": "Hockenheim",
+    "9": "Hungaroring",
+    "10": "Spa",
+    "11": "Monza",
+    "12": "Singapore",
+    "13": "Suzuka",
+    "14": "Abu Dhabi",
+    "15": "Texas",
+    "16": "Brazil",
+    "17": "Austria",
+    "18": "Sochi",
+    "19": "Mexico",
+    "20": "Baku",
+    "21": "Sakhir Short",
+    "22": "Silverstone Short",
+    "23": "Texas Short",
+    "24": "Suzuka Short",
+    "25": "Hanoi",
+    "26": "Zandvoort",
+    "27": "Imola",
+    "28": "Portimao",
+    "29": "Jeddah",
+    "30": "Miami",
+    "31": "Las Vegas",
+    "32": "Losail"
+  },
+  "settings": {
+    "languageLabel": "Language",
+    "language": {
+      "auto": "Automatic (device)",
+      "es": "Español",
+      "en": "English"
+    },
+    "relayLabel": "Relay",
+    "relay": {
+      "placeholder": "PC's IP, e.g. 192.168.1.2",
+      "save": "Save",
+      "hint": "Run \"node scripts/relay.js\" on the game's PC and put its network IP here."
+    },
+    "recordingLabel": "Telemetry recording",
+    "recording": {
+      "start": "Start recording",
+      "stop": "Stop recording",
+      "inProgress": "Recording... {{count}} packets",
+      "saved": "Saved: {{name}} ({{count}} packets)",
+      "saveFailed": "Couldn't save the recording.",
+      "hint": "Records every raw UDP packet from the game to a file, to replay later without the game."
+    }
+  },
+  "telemetry": {
+    "kph": "km/h",
+    "rpm": "RPM",
+    "throttle": "Throttle",
+    "brake": "Brake",
+    "revLights": "Rev lights",
+    "drs": "DRS",
+    "drsActive": "Active",
+    "drsInactive": "Inactive"
+  },
+  "car": {
+    "sectionFuel": "Fuel",
+    "sectionEngine": "Engine",
+    "sectionErs": "ERS",
+    "sectionAssists": "Assists",
+    "sectionDamage": "Damage",
+    "fuelInTank": "Fuel in tank",
+    "fuelRemainingLaps": "Fuel remaining (laps)",
+    "fuelMixLabel": "Fuel mix",
+    "fuelMix": {
+      "0": "Lean",
+      "1": "Standard",
+      "2": "Rich",
+      "3": "Max"
+    },
+    "engineTemperature": "Engine temperature",
+    "enginePowerIce": "ICE power",
+    "enginePowerMguk": "MGU-K power",
+    "maxRpm": "Max RPM",
+    "ersStoreEnergy": "ERS store energy",
+    "ersDeployMode": "ERS deploy mode",
+    "ersMode": {
+      "0": "None",
+      "1": "Medium",
+      "2": "Hotlap",
+      "3": "Overtake"
+    },
+    "ersHarvestedMguk": "Harvested this lap (MGU-K)",
+    "ersHarvestedMguh": "Harvested this lap (MGU-H)",
+    "ersDeployedThisLap": "Deployed this lap",
+    "tractionControlLabel": "Traction control",
+    "tractionControl": {
+      "0": "Off",
+      "1": "Medium",
+      "2": "High"
+    },
+    "antiLockBrakes": "ABS",
+    "frontBrakeBias": "Brake bias (front)",
+    "pitLimiterStatus": "Pit limiter",
+    "drsAllowed": "DRS allowed",
+    "fiaFlagLabel": "FIA flag",
+    "fiaFlag": {
+      "-1": "—",
+      "0": "None",
+      "1": "Green",
+      "2": "Blue",
+      "3": "Yellow",
+      "4": "Red"
+    },
+    "frontLeftWing": "Front left wing",
+    "frontRightWing": "Front right wing",
+    "rearWing": "Rear wing",
+    "floor": "Floor",
+    "diffuser": "Diffuser",
+    "sidepod": "Sidepod",
+    "gearbox": "Gearbox",
+    "engineDamage": "Engine damage",
+    "drsFault": "DRS fault",
+    "ersFault": "ERS fault",
+    "engineBlown": "Engine blown",
+    "engineSeized": "Engine seized",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "tyres": {
+    "compoundLabel": "Compound",
+    "ageLabel": "{{laps}} laps old",
+    "pressure": "Pressure",
+    "surfaceTemp": "Surface temp",
+    "innerTemp": "Inner temp",
+    "brakeTemp": "Brake temp",
+    "brakeDamage": "Brake damage",
+    "wear": "Wear",
+    "damage": "Damage",
+    "blisters": "Blisters",
+    "wheel": {
+      "fl": "Front left",
+      "fr": "Front right",
+      "rl": "Rear left",
+      "rr": "Rear right"
+    },
+    "compound": {
+      "unknown": "Compound #{{compound}}",
+      "7": "Intermediate",
+      "8": "Wet",
+      "16": "Soft",
+      "17": "Medium",
+      "18": "Hard"
+    }
+  },
+  "analysis": {
+    "pickFromHistory": "Pick a lap from History to compare it against the best lap."
+  }
+}

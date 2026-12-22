@@ -1,0 +1,248 @@
+{
+  "warning": {
+    "wrongFormat": "Pon \"Formato UDP: 2026\" en la telemetría del juego.",
+    "sizeMismatch": "El paquete {{packetId}} mide {{size}} bytes y no coincide con lo esperado.",
+    "dbSaveFailed": "No se pudo guardar la vuelta.",
+    "noRelayHost": "Configurá la IP del relay en Ajustes.",
+    "relayUnreachable": "No se pudo conectar con el relay. Revisá que esté corriendo y la IP en Ajustes."
+  },
+  "flags": {
+    "redFlag": "Bandera roja",
+    "chequeredFlag": "Bandera a cuadros",
+    "safetyCarDeployed": "Safety Car desplegado",
+    "safetyCarEnding": "Safety Car recogiendo",
+    "safetyCarEnded": "Safety Car retirado",
+    "safetyCarResume": "Se reanuda la carrera",
+    "safetyCarStatus": {
+      "1": "Safety Car",
+      "2": "Safety Car virtual",
+      "3": "Vuelta de formación"
+    }
+  },
+  "live": {
+    "waitingForTelemetry": "Esperando telemetría...",
+    "noBestLap": "Primera vuelta en esta pista",
+    "crashDetected": "¡Choque detectado!",
+    "sessionType": {
+      "practice": "Práctica",
+      "qualifying": "Clasificación",
+      "sprint": "Sprint",
+      "race": "Carrera",
+      "timeTrial": "Contrarreloj",
+      "unknown": "Sesión"
+    },
+    "lapHeader": "Vta",
+    "lapTimeHeader": "Tiempo",
+    "noSessionLaps": "Todavía no completaste ninguna vuelta."
+  },
+  "nav": {
+    "pitWall": "Muro de boxes",
+    "pitWallTab": "Boxes",
+    "live": "En vivo",
+    "history": "Historial",
+    "settings": "Ajustes",
+    "telemetry": "Telemetría",
+    "car": "Carro",
+    "tyres": "Neumáticos",
+    "positions": "Posiciones",
+    "analysis": "Análisis"
+  },
+  "pitWall": {
+    "telemetrySubtitle": "Velocidad, marcha, RPM",
+    "carSubtitle": "Combustible y neumáticos",
+    "tyresSubtitle": "Presión, temperatura, desgaste",
+    "positionsSubtitle": "Clasificación en vivo y final",
+    "analysisSubtitle": "Comparar vueltas curva a curva",
+    "lastLap": "Última vuelta registrada",
+    "noLapsYet": "Jugá una vuelta para ver tus datos acá."
+  },
+  "positions": {
+    "livePositions": "Posiciones en vivo",
+    "finalClassification": "Clasificación final",
+    "waiting": "Esperando posiciones...",
+    "car": "Auto {{number}}",
+    "pitStops": "paradas",
+    "interval": "Interv.",
+    "gap": "Líder",
+    "gapMode": {
+      "interval": "Interv.",
+      "leader": "Líder",
+      "both": "Ambos"
+    },
+    "status": {
+      "dnf": "Abandonó",
+      "dsq": "Descalificado",
+      "retired": "Retirado"
+    }
+  },
+  "history": {
+    "empty": "Todavía no hay sesiones guardadas.",
+    "invalid": "Inválida",
+    "lapsCount": "{{count}} vueltas",
+    "sessionTitle": "Sesión",
+    "noLaps": "Esta sesión no tiene vueltas guardadas.",
+    "lap": "Vuelta {{number}}"
+  },
+  "tracks": {
+    "unknown": "Pista #{{track}}",
+    "0": "Melbourne",
+    "1": "Paul Ricard",
+    "2": "Shanghái",
+    "3": "Baréin (Sakhir)",
+    "4": "Cataluña",
+    "5": "Mónaco",
+    "6": "Montreal",
+    "7": "Silverstone",
+    "8": "Hockenheim",
+    "9": "Hungaroring",
+    "10": "Spa",
+    "11": "Monza",
+    "12": "Singapur",
+    "13": "Suzuka",
+    "14": "Abu Dabi",
+    "15": "Texas",
+    "16": "Brasil",
+    "17": "Austria",
+    "18": "Sochi",
+    "19": "México",
+    "20": "Bakú",
+    "21": "Baréin Corto",
+    "22": "Silverstone Corto",
+    "23": "Texas Corto",
+    "24": "Suzuka Corto",
+    "25": "Hanói",
+    "26": "Zandvoort",
+    "27": "Imola",
+    "28": "Portimão",
+    "29": "Yeda",
+    "30": "Miami",
+    "31": "Las Vegas",
+    "32": "Losail"
+  },
+  "settings": {
+    "languageLabel": "Idioma",
+    "language": {
+      "auto": "Automático (dispositivo)",
+      "es": "Español",
+      "en": "English"
+    },
+    "relayLabel": "Relay",
+    "relay": {
+      "placeholder": "IP de la PC, ej. 192.168.1.2",
+      "save": "Guardar",
+      "hint": "Corré \"node scripts/relay.js\" en la PC del juego y poné acá su IP en la red."
+    },
+    "recordingLabel": "Grabación de telemetría",
+    "recording": {
+      "start": "Iniciar grabación",
+      "stop": "Detener grabación",
+      "inProgress": "Grabando... {{count}} paquetes",
+      "saved": "Guardado: {{name}} ({{count}} paquetes)",
+      "saveFailed": "No se pudo guardar la grabación.",
+      "hint": "Graba cada paquete UDP crudo del juego en un archivo, para reproducirlo después sin el juego."
+    }
+  },
+  "telemetry": {
+    "kph": "km/h",
+    "rpm": "RPM",
+    "throttle": "Acelerador",
+    "brake": "Freno",
+    "revLights": "Luces de revoluciones",
+    "drs": "DRS",
+    "drsActive": "Activo",
+    "drsInactive": "Inactivo"
+  },
+  "car": {
+    "sectionFuel": "Combustible",
+    "sectionEngine": "Motor",
+    "sectionErs": "ERS",
+    "sectionAssists": "Asistencias",
+    "sectionDamage": "Daños",
+    "fuelInTank": "Combustible en el tanque",
+    "fuelRemainingLaps": "Combustible restante (vueltas)",
+    "fuelMixLabel": "Mezcla de combustible",
+    "fuelMix": {
+      "0": "Pobre",
+      "1": "Estándar",
+      "2": "Rica",
+      "3": "Máxima"
+    },
+    "engineTemperature": "Temperatura del motor",
+    "enginePowerIce": "Potencia motor térmico",
+    "enginePowerMguk": "Potencia MGU-K",
+    "maxRpm": "RPM máximas",
+    "ersStoreEnergy": "Energía almacenada (ERS)",
+    "ersDeployMode": "Modo de despliegue ERS",
+    "ersMode": {
+      "0": "Ninguno",
+      "1": "Medio",
+      "2": "Vuelta rápida",
+      "3": "Adelantamiento"
+    },
+    "ersHarvestedMguk": "Recuperado esta vuelta (MGU-K)",
+    "ersHarvestedMguh": "Recuperado esta vuelta (MGU-H)",
+    "ersDeployedThisLap": "Desplegado esta vuelta",
+    "tractionControlLabel": "Control de tracción",
+    "tractionControl": {
+      "0": "Apagado",
+      "1": "Medio",
+      "2": "Alto"
+    },
+    "antiLockBrakes": "ABS",
+    "frontBrakeBias": "Reparto de frenada (delantero)",
+    "pitLimiterStatus": "Limitador de pits",
+    "drsAllowed": "DRS permitido",
+    "fiaFlagLabel": "Bandera FIA",
+    "fiaFlag": {
+      "-1": "—",
+      "0": "Ninguna",
+      "1": "Verde",
+      "2": "Azul",
+      "3": "Amarilla",
+      "4": "Roja"
+    },
+    "frontLeftWing": "Ala delantera izquierda",
+    "frontRightWing": "Ala delantera derecha",
+    "rearWing": "Alerón trasero",
+    "floor": "Piso",
+    "diffuser": "Difusor",
+    "sidepod": "Pontón",
+    "gearbox": "Caja de cambios",
+    "engineDamage": "Daño del motor",
+    "drsFault": "Falla de DRS",
+    "ersFault": "Falla de ERS",
+    "engineBlown": "Motor reventado",
+    "engineSeized": "Motor agarrotado",
+    "yes": "Sí",
+    "no": "No"
+  },
+  "tyres": {
+    "compoundLabel": "Compuesto",
+    "ageLabel": "{{laps}} vueltas de uso",
+    "pressure": "Presión",
+    "surfaceTemp": "Temp. superficie",
+    "innerTemp": "Temp. interior",
+    "brakeTemp": "Temp. freno",
+    "brakeDamage": "Daño freno",
+    "wear": "Desgaste",
+    "damage": "Daño",
+    "blisters": "Ampollas",
+    "wheel": {
+      "fl": "Delantero izq.",
+      "fr": "Delantero der.",
+      "rl": "Trasero izq.",
+      "rr": "Trasero der."
+    },
+    "compound": {
+      "unknown": "Compuesto #{{compound}}",
+      "7": "Intermedio",
+      "8": "Lluvia",
+      "16": "Blando",
+      "17": "Medio",
+      "18": "Duro"
+    }
+  },
+  "analysis": {
+    "pickFromHistory": "Elegí una vuelta desde Historial para compararla con la mejor vuelta."
+  }
+}

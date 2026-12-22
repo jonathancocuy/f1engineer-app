@@ -1,0 +1,236 @@
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLiveSnapshot } from '../../state/telemetryStore';
+import { formatGear, formatLapTime } from '../../telemetry/format';
+import { getSessionCategoryLabel } from '../../telemetry/sessionType';
+import { getTrackName } from '../../telemetry/tracks';
+import { colors, fonts } from '../../theme/colors';
+import { LiveDelta } from '../LiveDelta';
+import { SessionLapList } from '../SessionLapList';
+import { TrackMap } from '../TrackMap';
+
+// Pushed down below the live screen's page-dots indicator, which this panel
+// (the first page) renders underneath.
+const TOP_OVERLAY_CLEARANCE = 44;
+
+export function MapDeltaPanel({ active = true }: { active?: boolean }) {
+  const state = useLiveSnapshot(active);
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+
+  const currentLapTimeMs = state.currentSamples.length > 0 ? state.currentSamples[state.currentSamples.length - 1].timeMs : null;
+
+  const warningText = (() => {
+    if (!state.warning) return null;
+    if (state.warning.code === 'wrong-format') return t('warning.wrongFormat');
+    if (state.warning.code === 'size-mismatch') {
+      return t('warning.sizeMismatch', { packetId: state.warning.packetId, size: state.warning.size });
+    }
+    if (state.warning.code === 'no-relay-host') return t('warning.noRelayHost');
+    if (state.warning.code === 'relay-unreachable') return t('warning.relayUnreachable');
+    return t('warning.dbSaveFailed');
+  })();
+
+  const flagBanner = (() => {
+    if (state.flagEvent) {
+      switch (state.flagEvent.kind) {
+        case 'red-flag':
+          return { text: t('flags.redFlag'), color: colors.brake };
+        case 'chequered-flag':
+          return { text: t('flags.chequeredFlag'), color: colors.textMuted };
+        case 'safety-car-deployed':
+          return { text: t('flags.safetyCarDeployed'), color: colors.worsening };
+        case 'safety-car-ending':
+          return { text: t('flags.safetyCarEnding'), color: colors.worsening };
+        case 'safety-car-ended':
+          return { text: t('flags.safetyCarEnded'), color: colors.worsening };
+        case 'safety-car-resume':
+          return { text: t('flags.safetyCarResume'), color: colors.deltaGaining };
+      }
+    }
+    if (state.safetyCarStatus !== 0) {
+      return { text: t(`flags.safetyCarStatus.${state.safetyCarStatus}`), color: colors.worsening };
+    }
+    return null;
+  })();
+
+  return (
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top + TOP_OVERLAY_CLEARANCE, paddingBottom: insets.bottom + 12 },
+      ]}
+    >
+      <View style={styles.mapBox}>
+        {state.track === -1 ? (
+          <Text style={styles.waiting}>{t('live.waitingForTelemetry')}</Text>
+        ) : (
+          <TrackMap
+            currentSamples={state.currentSamples}
+            coloredSegments={state.coloredSegments}
+            worseningHaloPath={state.worseningHaloPath}
+            bestLapSamples={state.bestLap?.samples ?? null}
+          />
+        )}
+
+        {(state.crashWarning || flagBanner) && (
+          <View style={styles.alertRow} pointerEvents="none">
+            {state.crashWarning ? (
+              <View style={[styles.flagPill, { backgroundColor: colors.brake }]}>
+                <Text style={styles.flagText}>{t('live.crashDetected')}</Text>
+              </View>
+            ) : null}
+            {flagBanner ? (
+              <View style={[styles.flagPill, { backgroundColor: flagBanner.color }]}>
+                <Text style={styles.flagText}>{flagBanner.text}</Text>
+              </View>
+            ) : null}
+          </View>
+        )}
+
+        {state.track !== -1 ? (
+          <View style={[styles.corner, styles.cornerTopLeft]} pointerEvents="none">
+            <Text style={styles.infoText}>
+              {getTrackName(t, state.track)} · {getSessionCategoryLabel(t, state.sessionType)}
+            </Text>
+          </View>
+        ) : null}
+
+        {state.track !== -1 ? (
+          <View style={[styles.corner, styles.cornerTopRight]} pointerEvents="none">
+            <Text style={styles.speedText}>
+              {state.telemetry.speed} <Text style={styles.speedUnit}>{t('telemetry.kph')}</Text>
+            </Text>
+            <Text style={styles.gearText}>{formatGear(state.telemetry.gear)}</Text>
+          </View>
+        ) : null}
+
+        <View style={[styles.corner, styles.cornerBottomRight]} pointerEvents="none">
+          {currentLapTimeMs !== null ? <Text style={styles.lapTimeText}>{formatLapTime(currentLapTimeMs)}</Text> : null}
+          <LiveDelta currentSamples={state.currentSamples} hasBestLap={state.bestLap !== null} />
+        </View>
+      </View>
+
+      {warningText ? (
+        <View style={styles.warningBanner}>
+          <Text style={styles.warningText}>{warningText}</Text>
+        </View>
+      ) : null}
+      {state.track !== -1 ? <SessionLapList laps={state.sessionLaps} /> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  // Its own box (not the whole screen), so the session lap list below gets a
+  // guaranteed, non-overlapping place of its own instead of floating on top
+  // of the map and hiding part of it.
+  mapBox: {
+    flex: 1,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: colors.background,
+  },
+  waiting: {
+    flex: 1,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    color: colors.textMuted,
+    fontFamily: fonts.body,
+    fontSize: 17,
+  },
+  alertRow: {
+    position: 'absolute',
+    top: 10,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    gap: 8,
+  },
+  corner: {
+    position: 'absolute',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: 'rgba(19, 23, 31, 0.85)',
+  },
+  cornerTopLeft: {
+    top: 10,
+    left: 10,
+  },
+  cornerTopRight: {
+    top: 10,
+    right: 10,
+    alignItems: 'center',
+  },
+  cornerBottomRight: {
+    bottom: 10,
+    right: 10,
+    alignItems: 'flex-end',
+    backgroundColor: 'transparent',
+    padding: 0,
+    gap: 4,
+  },
+  infoText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  speedText: {
+    fontFamily: fonts.numeric,
+    fontSize: 32,
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+  speedUnit: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.textMuted,
+  },
+  gearText: {
+    fontFamily: fonts.numeric,
+    fontSize: 22,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  lapTimeText: {
+    fontFamily: fonts.numeric,
+    fontSize: 18,
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+    backgroundColor: 'rgba(19, 23, 31, 0.85)',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  flagPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  flagText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 15,
+    color: '#fff',
+  },
+  warningBanner: {
+    backgroundColor: colors.brake,
+    borderRadius: 12,
+    padding: 12,
+  },
+  warningText: {
+    color: '#fff',
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+});

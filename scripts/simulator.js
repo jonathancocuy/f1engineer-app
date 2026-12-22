@@ -1,0 +1,245 @@
+// Simulates the game without opening F1 25. Usage: node scripts/simulator.js [targetIp]
+// targetIp defaults to 127.0.0.1; pass your tablet/phone's IP to test on a real device.
+const dgram = require('node:dgram');
+const udp = dgram.createSocket('udp4');
+
+const PORT = Number(process.env.UDP_PORT) || 20777;
+const HOST = process.argv[2] || process.env.UDP_HOST || '127.0.0.1';
+const DELAY = Number(process.env.DELAY) || 20;
+const SIMULATE_EVENTS = process.env.SIMULATE_EVENTS === '1';
+const LAP_LENGTH_M = 5412;
+
+const HEADER_SIZE = 29;
+const CARS = 24;
+const LAP_CAR_BLOCK_SIZE = 57;
+const TELEMETRY_CAR_BLOCK_SIZE = 59;
+const MOTION_CAR_BLOCK_SIZE = 54;
+const CAR_STATUS_CAR_BLOCK_SIZE = 59;
+const CAR_DAMAGE_CAR_BLOCK_SIZE = 46;
+const PARTICIPANTS_CAR_BLOCK_SIZE = 60;
+const FINAL_CLASSIFICATION_CAR_BLOCK_SIZE = 46;
+const LAP_PACKET_SIZE = HEADER_SIZE + CARS * LAP_CAR_BLOCK_SIZE + 2;
+const TELEMETRY_PACKET_SIZE = HEADER_SIZE + CARS * TELEMETRY_CAR_BLOCK_SIZE + 3;
+const MOTION_PACKET_SIZE = HEADER_SIZE + CARS * MOTION_CAR_BLOCK_SIZE;
+const CAR_STATUS_PACKET_SIZE = HEADER_SIZE + CARS * CAR_STATUS_CAR_BLOCK_SIZE;
+const CAR_DAMAGE_PACKET_SIZE = HEADER_SIZE + CARS * CAR_DAMAGE_CAR_BLOCK_SIZE;
+const PARTICIPANTS_PACKET_SIZE = HEADER_SIZE + 1 + CARS * PARTICIPANTS_CAR_BLOCK_SIZE;
+const FINAL_CLASSIFICATION_PACKET_SIZE = HEADER_SIZE + 1 + CARS * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE;
+const EVENT_PACKET_SIZE = HEADER_SIZE + 4 + 12;
+// Total race distance (across every simulated lap) at which a tyre would be
+// fully worn/damaged, just to see the Tyres/Car screens' numbers move and
+// their severity colors change over the course of a run.
+const FULL_WEAR_DISTANCE_M = 60000;
+
+// A simple oval, just to see something track-shaped on the map; not a real circuit.
+const RADIUS_X = 600;
+const RADIUS_Z = 300;
+
+// A fresh id per run, like a real game session, so the app resets its session
+// state (lap list, sector bests) instead of appending to a previous run's.
+const SESSION_UID = BigInt(Date.now());
+
+function packet(id, size) {
+  const b = Buffer.alloc(size);
+  b.writeUInt16LE(2026, 0);
+  b.writeUInt8(id, 6);
+  b.writeBigUInt64LE(SESSION_UID, 7);
+  return b;
+}
+
+const out = (b) => new Promise((ok) => udp.send(b, PORT, HOST, ok));
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+function positionAt(d) {
+  const angle = (2 * Math.PI * d) / LAP_LENGTH_M;
+  return { x: RADIUS_X * Math.cos(angle), z: RADIUS_Z * Math.sin(angle) };
+}
+
+// Car 0 (the player) at `playerPosition`; every other car fills the remaining
+// race positions in car-index order, just so the positions list has something
+// plausible to show.
+function buildPositions(playerPosition) {
+  const positions = new Array(CARS).fill(0);
+  positions[0] = playerPosition;
+  let pos = 1;
+  for (let i = 1; i < CARS; i++) {
+    if (pos === playerPosition) pos++;
+    positions[i] = pos;
+    pos++;
+  }
+  return positions;
+}
+
+(async () => {
+  console.log(`Simulating telemetry to ${HOST}:${PORT}`);
+
+  // Must be at least HEADER_SIZE + 125 to hold m_safetyCarStatus (body offset 124).
+  const SESSION_PACKET_SIZE = 160;
+  async function sendSession(safetyCarStatus) {
+    const session = packet(1, SESSION_PACKET_SIZE);
+    session.writeUInt8(15, HEADER_SIZE + 6); // session type: Race (2026 SessionType enum: 10 is now Sprint Shootout 1)
+    session.writeInt8(99, HEADER_SIZE + 7); // fake track id, so simulated laps never mix with real best times
+    session.writeUInt8(safetyCarStatus, HEADER_SIZE + 124);
+    await out(session);
+  }
+  async function sendEvent(code, writeDetails) {
+    const event = packet(3, EVENT_PACKET_SIZE);
+    for (let i = 0; i < 4; i++) event.writeUInt8(code.charCodeAt(i), HEADER_SIZE + i);
+    if (writeDetails) writeDetails(event, HEADER_SIZE + 4);
+    await out(event);
+  }
+  async function sendParticipants() {
+    const participants = packet(4, PARTICIPANTS_PACKET_SIZE);
+    participants.writeUInt8(CARS, HEADER_SIZE); // numActiveCars
+    for (let i = 0; i < CARS; i++) {
+      const offset = HEADER_SIZE + 1 + i * PARTICIPANTS_CAR_BLOCK_SIZE;
+      participants.writeUInt8(i === 0 ? 0 : 1, offset); // aiControlled
+      participants.writeUInt16LE(i % 10, offset + 5); // teamId
+      participants.writeUInt8(i + 1, offset + 8); // raceNumber
+      participants.write(i === 0 ? 'Simulated Driver' : `AI Driver ${i}`, offset + 10, 32, 'utf8');
+    }
+    await out(participants);
+  }
+  async function sendFinalClassification(playerPosition) {
+    const classification = packet(8, FINAL_CLASSIFICATION_PACKET_SIZE);
+    classification.writeUInt8(CARS, HEADER_SIZE); // numCars
+    const positions = buildPositions(playerPosition);
+    const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+    for (let i = 0; i < CARS; i++) {
+      const offset = HEADER_SIZE + 1 + i * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE;
+      const pos = positions[i];
+      classification.writeUInt8(pos, offset + 0);
+      classification.writeUInt8(POINTS[pos - 1] || 0, offset + 3);
+      classification.writeUInt8(1, offset + 4); // numPitStops
+      classification.writeUInt8(3, offset + 5); // resultStatus: finished
+      classification.writeUInt32LE(83421, offset + 7); // bestLapTimeMs
+      classification.writeDoubleLE(5400 + pos * 2, offset + 11); // totalRaceTimeS
+    }
+    await out(classification);
+  }
+  await sendSession(0);
+  await sendParticipants();
+
+  // Sector times deliberately differ lap to lap (not an even split) so each
+  // sector gets its own best/good/bad classification, like the real game:
+  // lap 2 has the best S2 of the three but the worst S1 and S3; lap 3 then
+  // beats lap 1's S1 (good) and lap 2's S3 (best) while losing S2 (bad).
+  const laps = [
+    { late: 0, sectors: [36200, 36500, 37031] }, // first lap: every sector starts as "best"
+    { late: 40, sectors: [36600, 36000, 37400] },
+    { late: 20, sectors: [36300, 36900, 36700] },
+  ];
+  for (const lap of laps) lap.time = lap.sectors[0] + lap.sectors[1] + lap.sectors[2];
+  let last = 0;
+  let totalDistance = 0;
+  // Simulates a single impact (not gradual wear) partway through lap 2, to exercise
+  // the app's crash-detection banner: the front-left wing damage jumps and stays up.
+  let frontLeftWingDamage = 0;
+
+  for (let n = 0; n <= laps.length; n++) {
+    const lap = laps[n] || laps[0];
+    const end = n === laps.length ? 1500 : LAP_LENGTH_M;
+    for (let d = 0; d < end; d += 25) {
+      const braking = [700, 1900, 3100, 4600].some((x) => d > x + lap.late && d < x + 150);
+
+      if (SIMULATE_EVENTS && n === 0) {
+        if (d === 500) {
+          await sendEvent('SCAR', (buf, off) => {
+            buf.writeUInt8(1, off); // safety car type: virtual
+            buf.writeUInt8(0, off + 1); // event type: deployed
+          });
+          await sendSession(2); // virtual safety car
+        } else if (d === 1500) {
+          await sendEvent('SCAR', (buf, off) => {
+            buf.writeUInt8(1, off);
+            buf.writeUInt8(3, off + 1); // event type: resume race
+          });
+          await sendSession(0);
+        } else if (d === 2500) {
+          await sendEvent('RDFL');
+        } else if (d === 3500) {
+          await sendEvent('CHQF');
+        }
+      }
+
+      const telemetry = packet(6, TELEMETRY_PACKET_SIZE);
+      telemetry.writeUInt16LE(braking ? 110 : 280 + Math.round(20 * Math.sin(d / 300)), HEADER_SIZE);
+      telemetry.writeFloatLE(braking ? 0 : 1, HEADER_SIZE + 2);
+      telemetry.writeFloatLE(braking ? 0.9 : 0, HEADER_SIZE + 10);
+      telemetry.writeInt8(braking ? 2 : 6, HEADER_SIZE + 15);
+      telemetry.writeUInt8(braking ? 0 : 1, HEADER_SIZE + 18); // drs
+      const brakeTemp = braking ? 520 : 320;
+      for (let w = 0; w < 4; w++) telemetry.writeUInt16LE(brakeTemp, HEADER_SIZE + 22 + w * 2);
+      for (let w = 0; w < 4; w++) telemetry.writeUInt8(95 + w, HEADER_SIZE + 30 + w);
+      for (let w = 0; w < 4; w++) telemetry.writeUInt8(85 + w, HEADER_SIZE + 34 + w);
+      telemetry.writeUInt8(105, HEADER_SIZE + 38); // engine temperature
+      for (let w = 0; w < 4; w++) telemetry.writeFloatLE(22.5, HEADER_SIZE + 39 + w * 4);
+      telemetry.writeInt8(braking ? 2 : 6, TELEMETRY_PACKET_SIZE - 1); // suggested gear
+      await out(telemetry);
+
+      const { x, z } = positionAt(d);
+      const motion = packet(0, MOTION_PACKET_SIZE);
+      motion.writeFloatLE(x, HEADER_SIZE + 0);
+      motion.writeFloatLE(z, HEADER_SIZE + 8);
+      await out(motion);
+
+      const lapPacket = packet(2, LAP_PACKET_SIZE);
+      lapPacket.writeUInt32LE(last, HEADER_SIZE);
+      lapPacket.writeUInt32LE(Math.round((d / LAP_LENGTH_M) * lap.time), HEADER_SIZE + 4);
+      lapPacket.writeUInt16LE(d >= LAP_LENGTH_M / 3 ? lap.sectors[0] : 0, HEADER_SIZE + 8);
+      lapPacket.writeUInt16LE(d >= (2 * LAP_LENGTH_M) / 3 ? lap.sectors[1] : 0, HEADER_SIZE + 11);
+      lapPacket.writeFloatLE(d, HEADER_SIZE + 20);
+      lapPacket.writeUInt8(n + 1, HEADER_SIZE + 33);
+      const playerPosition = Math.max(1, 5 - n);
+      const positions = buildPositions(playerPosition);
+      for (let i = 0; i < CARS; i++) {
+        const offset = HEADER_SIZE + i * LAP_CAR_BLOCK_SIZE;
+        const pos = positions[i];
+        lapPacket.writeUInt8(pos, offset + 32);
+        lapPacket.writeUInt16LE(pos === 1 ? 0 : 1200, offset + 14); // interval to the car ahead (ms part)
+        lapPacket.writeUInt16LE(pos === 1 ? 0 : (pos - 1) * 1200, offset + 17); // gap to the leader (ms part)
+      }
+      await out(lapPacket);
+
+      const wearFraction = Math.min(1, totalDistance / FULL_WEAR_DISTANCE_M);
+      const status = packet(7, CAR_STATUS_PACKET_SIZE);
+      status.writeUInt8(1, HEADER_SIZE + 0); // traction control: medium
+      status.writeUInt8(1, HEADER_SIZE + 1); // ABS on
+      status.writeUInt8(2, HEADER_SIZE + 2); // fuel mix: rich
+      status.writeUInt8(58, HEADER_SIZE + 3); // front brake bias %
+      status.writeUInt8(0, HEADER_SIZE + 4); // pit limiter off
+      status.writeFloatLE(Math.max(0, 50 - wearFraction * 40), HEADER_SIZE + 5); // fuel in tank
+      status.writeFloatLE(Math.max(0, 25 - wearFraction * 20), HEADER_SIZE + 13); // fuel remaining laps
+      status.writeUInt16LE(13000, HEADER_SIZE + 17); // max RPM
+      status.writeUInt8(braking ? 0 : 1, HEADER_SIZE + 22); // DRS allowed
+      status.writeUInt8(16, HEADER_SIZE + 25); // actual compound: C5
+      status.writeUInt8(16, HEADER_SIZE + 26); // visual compound: soft
+      status.writeUInt8(n, HEADER_SIZE + 27); // tyre age in laps
+      status.writeInt8(0, HEADER_SIZE + 28); // FIA flag: none
+      status.writeFloatLE(560000, HEADER_SIZE + 29); // ICE power (W)
+      status.writeFloatLE(120000, HEADER_SIZE + 33); // MGU-K power (W)
+      status.writeFloatLE(4000000 * (1 - wearFraction * 0.5), HEADER_SIZE + 37); // ERS store energy (J)
+      status.writeUInt8(2, HEADER_SIZE + 41); // ERS deploy mode: hotlap
+      status.writeFloatLE((d / LAP_LENGTH_M) * 150000, HEADER_SIZE + 42); // ERS harvested (MGU-K)
+      status.writeFloatLE((d / LAP_LENGTH_M) * 80000, HEADER_SIZE + 46); // ERS harvested (MGU-H)
+      status.writeFloatLE((d / LAP_LENGTH_M) * 200000, HEADER_SIZE + 54); // ERS deployed
+      await out(status);
+
+      if (n === 1 && d === 2000) frontLeftWingDamage = 15;
+      const damage = packet(10, CAR_DAMAGE_PACKET_SIZE);
+      for (let w = 0; w < 4; w++) damage.writeFloatLE(wearFraction * 100, HEADER_SIZE + w * 4);
+      for (let w = 0; w < 4; w++) damage.writeUInt8(Math.round(wearFraction * 15), HEADER_SIZE + 16 + w);
+      for (let w = 0; w < 4; w++) damage.writeUInt8(Math.round(wearFraction * 5), HEADER_SIZE + 20 + w);
+      damage.writeUInt8(frontLeftWingDamage, HEADER_SIZE + 28); // front-left wing damage
+      await out(damage);
+
+      totalDistance += 25;
+      await wait(DELAY);
+    }
+    last = lap.time;
+  }
+
+  await sendFinalClassification(1);
+  udp.close();
+  console.log('Simulation finished.');
+})();

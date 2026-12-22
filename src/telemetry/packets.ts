@@ -1,0 +1,478 @@
+// F1 25 UDP telemetry (2026 season pack format), 24 cars, little-endian, no padding.
+// Session/Lap/Telemetry offsets are verified against the real game (ported from the
+// working web prototype). Motion offsets are a best-effort starting point from the
+// f1-packets reference source and MUST be confirmed against the real game: if
+// MOTION_PACKET_SIZE doesn't match what the game actually sends, adjust it and the
+// car-block layout below.
+//
+// Car Telemetry, Car Status and Car Damage's *new* fields (everything beyond what
+// was already verified: speed/throttle/brake/gear/engineRpm, and
+// fuelInTank/fuelRemainingLaps/tyresAgeLaps) come from the PyPI `f1-packets==2026.1.0`
+// reference package (f1/packets.py), the same source the project's own planning
+// doc names as source of truth — not independently confirmed against this
+// project's real game capture yet, but cross-checked: every offset that reference
+// gives for the fields we'd already verified (brake@+10, gear@+15, engineRpm@+16
+// in Car Telemetry; fuelInTank@+5, fuelRemainingLaps@+13, tyresAgeLaps@+27 in Car
+// Status) matches exactly, which is strong corroboration for the rest of each
+// struct's layout. It also corrected CAR_STATUS_CAR_BLOCK_SIZE, which had been a
+// guess (47); the reference puts it at 59.
+//
+// Tyre-indexed arrays (brakesTemperature, tyresSurfaceTemperature,
+// tyresInnerTemperature, tyresPressure, tyresWear, tyresDamage) are always
+// [rearLeft, rearRight, frontLeft, frontRight], per the reference's own Tyre enum.
+//
+// Live positions (LapData.car_position @+32), Participants and FinalClassification
+// also come from the f1-packets 2026.1.0 reference, same caveat as above: not yet
+// confirmed against a real game capture.
+
+export const HEADER_SIZE = 29;
+export const CARS = 24;
+
+export const LAP_CAR_BLOCK_SIZE = 57;
+export const TELEMETRY_CAR_BLOCK_SIZE = 59;
+export const MOTION_CAR_BLOCK_SIZE = 54;
+export const CAR_STATUS_CAR_BLOCK_SIZE = 59;
+export const CAR_DAMAGE_CAR_BLOCK_SIZE = 46;
+export const PARTICIPANTS_CAR_BLOCK_SIZE = 60;
+export const FINAL_CLASSIFICATION_CAR_BLOCK_SIZE = 46;
+
+export const LAP_PACKET_SIZE = HEADER_SIZE + CARS * LAP_CAR_BLOCK_SIZE + 2;
+export const TELEMETRY_PACKET_SIZE = HEADER_SIZE + CARS * TELEMETRY_CAR_BLOCK_SIZE + 3;
+export const MOTION_PACKET_SIZE = HEADER_SIZE + CARS * MOTION_CAR_BLOCK_SIZE;
+export const CAR_STATUS_PACKET_SIZE = HEADER_SIZE + CARS * CAR_STATUS_CAR_BLOCK_SIZE;
+export const CAR_DAMAGE_PACKET_SIZE = HEADER_SIZE + CARS * CAR_DAMAGE_CAR_BLOCK_SIZE;
+export const PARTICIPANTS_PACKET_SIZE = HEADER_SIZE + 1 + CARS * PARTICIPANTS_CAR_BLOCK_SIZE;
+export const FINAL_CLASSIFICATION_PACKET_SIZE = HEADER_SIZE + 1 + CARS * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE;
+export const SESSION_PACKET_MIN_SIZE = HEADER_SIZE + 8;
+// 4-byte ASCII event code + the largest event-details union member (SpeedTrap, 12 bytes).
+export const EVENT_PACKET_SIZE = HEADER_SIZE + 4 + 12;
+// Offset of m_safetyCarStatus within the Session packet body, per the f1-packets
+// 2026.1.0 reference (f1/packets.py): after m_numMarshalZones (1) + 21 MarshalZone
+// entries (5 bytes each) following the 19 bytes of fields before them.
+const SESSION_SAFETY_CAR_STATUS_OFFSET = 124;
+
+export enum PacketId {
+  Motion = 0,
+  Session = 1,
+  Lap = 2,
+  Event = 3,
+  Participants = 4,
+  CarTelemetry = 6,
+  CarStatus = 7,
+  FinalClassification = 8,
+  CarDamage = 10,
+}
+
+/** RL, RR, FL, FR — the game's own wheel order for every 4-wide array below. */
+export type WheelValues = [number, number, number, number];
+
+export interface PacketHeader {
+  packetFormat: number;
+  packetId: number;
+  sessionUid: bigint;
+  playerCarIndex: number;
+}
+
+export interface SessionPacket {
+  track: number;
+  sessionType: number;
+  /** 0 = none, 1 = full safety car, 2 = virtual safety car, 3 = formation lap. */
+  safetyCarStatus: number;
+}
+
+/** A session-wide race event worth surfacing to the engineer, parsed from the Event packet. */
+export type EventPayload =
+  | { kind: 'red-flag' }
+  | { kind: 'chequered-flag' }
+  | { kind: 'safety-car'; safetyCarType: number; eventType: number };
+
+export interface LapData {
+  lastLapTimeMs: number;
+  currentLapTimeMs: number;
+  sector1TimeMs: number;
+  sector2TimeMs: number;
+  lapDistance: number;
+  currentLapNum: number;
+  currentLapInvalid: boolean;
+}
+
+/** Current race standing for one car, read from the Lap packet. */
+export interface LivePositionEntry {
+  /** 1-based; 0 = not set yet. */
+  position: number;
+  /** Gap to the car ahead, in ms. 0 for the leader (no car ahead). */
+  intervalMs: number;
+  /** Gap to the race leader, in ms. 0 for the leader itself. */
+  gapToLeaderMs: number;
+}
+
+export interface ParticipantData {
+  aiControlled: boolean;
+  teamId: number;
+  raceNumber: number;
+  name: string;
+}
+
+/** 0 = invalid, 1 = inactive, 2 = active, 3 = finished, 4 = DNF, 5 = DSQ, 6 = not classified, 7 = retired. */
+export interface FinalClassificationEntry {
+  position: number;
+  points: number;
+  numPitStops: number;
+  resultStatus: number;
+  bestLapTimeMs: number;
+  totalRaceTimeS: number;
+}
+
+export interface CarTelemetryData {
+  speed: number;
+  throttle: number;
+  steer: number;
+  brake: number;
+  clutch: number;
+  gear: number;
+  engineRpm: number;
+  drs: boolean;
+  revLightsPercent: number;
+  brakesTemperature: WheelValues;
+  tyresSurfaceTemperature: WheelValues;
+  tyresInnerTemperature: WheelValues;
+  engineTemperature: number;
+  tyresPressure: WheelValues;
+  suggestedGear: number;
+}
+
+export interface MotionData {
+  x: number;
+  z: number;
+}
+
+export interface CarStatusData {
+  tractionControl: number;
+  antiLockBrakes: boolean;
+  fuelMix: number;
+  frontBrakeBias: number;
+  pitLimiterStatus: boolean;
+  fuelInTank: number;
+  fuelRemainingLaps: number;
+  maxRpm: number;
+  drsAllowed: boolean;
+  actualTyreCompound: number;
+  visualTyreCompound: number;
+  tyresAgeLaps: number;
+  vehicleFiaFlags: number;
+  enginePowerIce: number;
+  enginePowerMguk: number;
+  ersStoreEnergy: number;
+  ersDeployMode: number;
+  ersHarvestedThisLapMguk: number;
+  ersHarvestedThisLapMguh: number;
+  ersDeployedThisLap: number;
+}
+
+export interface CarDamageData {
+  tyresWear: WheelValues;
+  tyresDamage: WheelValues;
+  tyresBlisters: WheelValues;
+  brakesDamage: WheelValues;
+  frontLeftWingDamage: number;
+  frontRightWingDamage: number;
+  rearWingDamage: number;
+  floorDamage: number;
+  diffuserDamage: number;
+  sidepodDamage: number;
+  drsFault: boolean;
+  ersFault: boolean;
+  gearBoxDamage: number;
+  engineDamage: number;
+  engineBlown: boolean;
+  engineSeized: boolean;
+}
+
+export function readHeader(buf: Uint8Array | Buffer): PacketHeader {
+  const view = toDataView(buf);
+  return {
+    packetFormat: view.getUint16(0, true),
+    packetId: view.getUint8(6),
+    sessionUid: view.getBigUint64(7, true),
+    playerCarIndex: view.getUint8(27),
+  };
+}
+
+export function expectedSize(packetId: number): number | { min: number } | null {
+  switch (packetId) {
+    case PacketId.Motion:
+      return MOTION_PACKET_SIZE;
+    case PacketId.Session:
+      return { min: SESSION_PACKET_MIN_SIZE };
+    case PacketId.Lap:
+      return LAP_PACKET_SIZE;
+    case PacketId.CarTelemetry:
+      return TELEMETRY_PACKET_SIZE;
+    case PacketId.CarStatus:
+      return CAR_STATUS_PACKET_SIZE;
+    case PacketId.CarDamage:
+      return CAR_DAMAGE_PACKET_SIZE;
+    case PacketId.Event:
+      return EVENT_PACKET_SIZE;
+    case PacketId.Participants:
+      return PARTICIPANTS_PACKET_SIZE;
+    case PacketId.FinalClassification:
+      return FINAL_CLASSIFICATION_PACKET_SIZE;
+    default:
+      return null;
+  }
+}
+
+export function matchesExpectedSize(packetId: number, length: number): boolean {
+  const expected = expectedSize(packetId);
+  if (expected === null) return true; // unknown/unused packet id, nothing to validate
+  if (typeof expected === 'number') return length === expected;
+  return length >= expected.min;
+}
+
+export function readSessionPacket(buf: Uint8Array | Buffer): SessionPacket {
+  const view = toDataView(buf);
+  return {
+    // Same already-verified Session struct as track (one byte earlier in it).
+    sessionType: view.getUint8(HEADER_SIZE + 6),
+    track: view.getInt8(HEADER_SIZE + 7),
+    safetyCarStatus: view.getUint8(HEADER_SIZE + SESSION_SAFETY_CAR_STATUS_OFFSET),
+  };
+}
+
+/** Reads the 4-char event code and, for the codes this app surfaces, its details. */
+export function readEventPacket(buf: Uint8Array | Buffer): EventPayload | null {
+  const view = toDataView(buf);
+  const code = String.fromCharCode(
+    view.getUint8(HEADER_SIZE),
+    view.getUint8(HEADER_SIZE + 1),
+    view.getUint8(HEADER_SIZE + 2),
+    view.getUint8(HEADER_SIZE + 3)
+  );
+  const detailsOffset = HEADER_SIZE + 4;
+  switch (code) {
+    case 'RDFL':
+      return { kind: 'red-flag' };
+    case 'CHQF':
+      return { kind: 'chequered-flag' };
+    case 'SCAR':
+      return {
+        kind: 'safety-car',
+        safetyCarType: view.getUint8(detailsOffset),
+        eventType: view.getUint8(detailsOffset + 1),
+      };
+    default:
+      return null;
+  }
+}
+
+export function readLapData(buf: Uint8Array | Buffer, playerCarIndex: number): LapData {
+  const view = toDataView(buf);
+  const offset = HEADER_SIZE + playerCarIndex * LAP_CAR_BLOCK_SIZE;
+  return {
+    lastLapTimeMs: view.getUint32(offset + 0, true),
+    currentLapTimeMs: view.getUint32(offset + 4, true),
+    // Same already-verified Lap struct as lapDistance/currentLapNum/currentLapInvalid
+    // below (all at their documented offsets in this exact block): each sector time
+    // is a ms part plus a minutes part, combined here into one millisecond value.
+    sector1TimeMs: view.getUint16(offset + 8, true) + view.getUint8(offset + 10) * 60000,
+    sector2TimeMs: view.getUint16(offset + 11, true) + view.getUint8(offset + 13) * 60000,
+    lapDistance: view.getFloat32(offset + 20, true),
+    currentLapNum: view.getUint8(offset + 33),
+    currentLapInvalid: view.getUint8(offset + 37) === 1,
+  };
+}
+
+/** Current race standing for every car, indexed by car index. */
+export function readAllCarPositions(buf: Uint8Array | Buffer): LivePositionEntry[] {
+  const view = toDataView(buf);
+  const entries: LivePositionEntry[] = [];
+  for (let i = 0; i < CARS; i++) {
+    const offset = HEADER_SIZE + i * LAP_CAR_BLOCK_SIZE;
+    entries.push({
+      position: view.getUint8(offset + 32),
+      intervalMs: view.getUint16(offset + 14, true) + view.getUint8(offset + 16) * 60000,
+      gapToLeaderMs: view.getUint16(offset + 17, true) + view.getUint8(offset + 19) * 60000,
+    });
+  }
+  return entries;
+}
+
+export function readParticipantsPacket(buf: Uint8Array | Buffer): ParticipantData[] {
+  const view = toDataView(buf);
+  const participants: ParticipantData[] = [];
+  for (let i = 0; i < CARS; i++) {
+    const offset = HEADER_SIZE + 1 + i * PARTICIPANTS_CAR_BLOCK_SIZE;
+    participants.push({
+      aiControlled: view.getUint8(offset) === 1,
+      teamId: view.getUint16(offset + 5, true),
+      raceNumber: view.getUint8(offset + 8),
+      name: readCString(view, offset + 10, 32),
+    });
+  }
+  return participants;
+}
+
+export function readFinalClassificationPacket(buf: Uint8Array | Buffer): FinalClassificationEntry[] {
+  const view = toDataView(buf);
+  const entries: FinalClassificationEntry[] = [];
+  for (let i = 0; i < CARS; i++) {
+    const offset = HEADER_SIZE + 1 + i * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE;
+    entries.push({
+      position: view.getUint8(offset),
+      points: view.getUint8(offset + 3),
+      numPitStops: view.getUint8(offset + 4),
+      resultStatus: view.getUint8(offset + 5),
+      bestLapTimeMs: view.getUint32(offset + 7, true),
+      totalRaceTimeS: view.getFloat64(offset + 11, true),
+    });
+  }
+  return entries;
+}
+
+export function readCarTelemetryData(buf: Uint8Array | Buffer, playerCarIndex: number): CarTelemetryData {
+  const view = toDataView(buf);
+  const offset = HEADER_SIZE + playerCarIndex * TELEMETRY_CAR_BLOCK_SIZE;
+  return {
+    speed: view.getUint16(offset + 0, true),
+    throttle: view.getFloat32(offset + 2, true),
+    steer: view.getFloat32(offset + 6, true),
+    brake: view.getFloat32(offset + 10, true),
+    clutch: view.getUint8(offset + 14),
+    gear: view.getInt8(offset + 15),
+    // Same well-known layout as speed/throttle/brake/gear above; not independently
+    // re-confirmed against this project's real game capture, but it's the same stable
+    // struct used across F1 20-25, unchanged where the rest of it is already verified.
+    engineRpm: view.getUint16(offset + 16, true),
+    drs: view.getUint8(offset + 18) === 1,
+    revLightsPercent: view.getUint8(offset + 19),
+    brakesTemperature: [
+      view.getUint16(offset + 22, true),
+      view.getUint16(offset + 24, true),
+      view.getUint16(offset + 26, true),
+      view.getUint16(offset + 28, true),
+    ],
+    tyresSurfaceTemperature: [
+      view.getUint8(offset + 30),
+      view.getUint8(offset + 31),
+      view.getUint8(offset + 32),
+      view.getUint8(offset + 33),
+    ],
+    tyresInnerTemperature: [
+      view.getUint8(offset + 34),
+      view.getUint8(offset + 35),
+      view.getUint8(offset + 36),
+      view.getUint8(offset + 37),
+    ],
+    engineTemperature: view.getUint8(offset + 38),
+    tyresPressure: [
+      view.getFloat32(offset + 39, true),
+      view.getFloat32(offset + 43, true),
+      view.getFloat32(offset + 47, true),
+      view.getFloat32(offset + 51, true),
+    ],
+    // Packet-level tail field (after all 24 car blocks), not part of this car's
+    // own block; only meaningful for the player's own car.
+    suggestedGear: view.getInt8(HEADER_SIZE + CARS * TELEMETRY_CAR_BLOCK_SIZE + 2),
+  };
+}
+
+export function readMotionData(buf: Uint8Array | Buffer, playerCarIndex: number): MotionData {
+  const view = toDataView(buf);
+  const offset = HEADER_SIZE + playerCarIndex * MOTION_CAR_BLOCK_SIZE;
+  return {
+    x: view.getFloat32(offset + 0, true),
+    z: view.getFloat32(offset + 8, true),
+  };
+}
+
+export function readCarStatusData(buf: Uint8Array | Buffer, playerCarIndex: number): CarStatusData {
+  const view = toDataView(buf);
+  const offset = HEADER_SIZE + playerCarIndex * CAR_STATUS_CAR_BLOCK_SIZE;
+  return {
+    tractionControl: view.getUint8(offset + 0),
+    antiLockBrakes: view.getUint8(offset + 1) === 1,
+    fuelMix: view.getUint8(offset + 2),
+    frontBrakeBias: view.getUint8(offset + 3),
+    pitLimiterStatus: view.getUint8(offset + 4) === 1,
+    fuelInTank: view.getFloat32(offset + 5, true),
+    fuelRemainingLaps: view.getFloat32(offset + 13, true),
+    maxRpm: view.getUint16(offset + 17, true),
+    drsAllowed: view.getUint8(offset + 22) === 1,
+    actualTyreCompound: view.getUint8(offset + 25),
+    visualTyreCompound: view.getUint8(offset + 26),
+    tyresAgeLaps: view.getUint8(offset + 27),
+    vehicleFiaFlags: view.getInt8(offset + 28),
+    enginePowerIce: view.getFloat32(offset + 29, true),
+    enginePowerMguk: view.getFloat32(offset + 33, true),
+    ersStoreEnergy: view.getFloat32(offset + 37, true),
+    ersDeployMode: view.getUint8(offset + 41),
+    ersHarvestedThisLapMguk: view.getFloat32(offset + 42, true),
+    ersHarvestedThisLapMguh: view.getFloat32(offset + 46, true),
+    ersDeployedThisLap: view.getFloat32(offset + 54, true),
+  };
+}
+
+export function readCarDamageData(buf: Uint8Array | Buffer, playerCarIndex: number): CarDamageData {
+  const view = toDataView(buf);
+  const offset = HEADER_SIZE + playerCarIndex * CAR_DAMAGE_CAR_BLOCK_SIZE;
+  return {
+    tyresWear: [
+      view.getFloat32(offset + 0, true),
+      view.getFloat32(offset + 4, true),
+      view.getFloat32(offset + 8, true),
+      view.getFloat32(offset + 12, true),
+    ],
+    tyresDamage: [view.getUint8(offset + 16), view.getUint8(offset + 17), view.getUint8(offset + 18), view.getUint8(offset + 19)],
+    brakesDamage: [view.getUint8(offset + 20), view.getUint8(offset + 21), view.getUint8(offset + 22), view.getUint8(offset + 23)],
+    tyresBlisters: [view.getUint8(offset + 24), view.getUint8(offset + 25), view.getUint8(offset + 26), view.getUint8(offset + 27)],
+    frontLeftWingDamage: view.getUint8(offset + 28),
+    frontRightWingDamage: view.getUint8(offset + 29),
+    rearWingDamage: view.getUint8(offset + 30),
+    floorDamage: view.getUint8(offset + 31),
+    diffuserDamage: view.getUint8(offset + 32),
+    sidepodDamage: view.getUint8(offset + 33),
+    drsFault: view.getUint8(offset + 34) === 1,
+    ersFault: view.getUint8(offset + 35) === 1,
+    gearBoxDamage: view.getUint8(offset + 36),
+    engineDamage: view.getUint8(offset + 37),
+    engineBlown: view.getUint8(offset + 44) === 1,
+    engineSeized: view.getUint8(offset + 45) === 1,
+  };
+}
+
+function toDataView(buf: Uint8Array | Buffer): DataView {
+  return new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+}
+
+/** Reads a NUL-terminated, UTF-8 fixed-size char array (driver names). */
+function readCString(view: DataView, offset: number, maxLen: number): string {
+  const bytes: number[] = [];
+  for (let i = 0; i < maxLen; i++) {
+    const byte = view.getUint8(offset + i);
+    if (byte === 0) break;
+    bytes.push(byte);
+  }
+  return decodeUtf8(bytes);
+}
+
+function decodeUtf8(bytes: number[]): string {
+  let result = '';
+  let i = 0;
+  while (i < bytes.length) {
+    const b0 = bytes[i];
+    if (b0 < 0x80) {
+      result += String.fromCharCode(b0);
+      i += 1;
+    } else if ((b0 & 0xe0) === 0xc0 && i + 1 < bytes.length) {
+      result += String.fromCharCode(((b0 & 0x1f) << 6) | (bytes[i + 1] & 0x3f));
+      i += 2;
+    } else if ((b0 & 0xf0) === 0xe0 && i + 2 < bytes.length) {
+      result += String.fromCharCode(((b0 & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f));
+      i += 3;
+    } else {
+      i += 1;
+    }
+  }
+  return result;
+}

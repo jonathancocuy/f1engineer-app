@@ -1,0 +1,58 @@
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, Text, View } from 'react-native';
+import type { LiveSample } from '../telemetry/analysis';
+import { colors, fonts } from '../theme/colors';
+
+interface LiveDeltaProps {
+  currentSamples: LiveSample[];
+  hasBestLap: boolean;
+}
+
+function formatDelta(deltaMs: number): string {
+  const seconds = Math.abs(deltaMs) / 1000;
+  const sign = deltaMs < 0 ? '-' : '+';
+  return `${sign}${seconds.toFixed(3)}`;
+}
+
+export function LiveDelta({ currentSamples, hasBestLap }: LiveDeltaProps) {
+  const { t } = useTranslation();
+  const lastSample = currentSamples[currentSamples.length - 1];
+  const deltaMs = lastSample?.deltaMs ?? null;
+
+  if (!hasBestLap || deltaMs === null) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.message}>{t('live.noBestLap')}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={[styles.delta, { color: deltaMs < 0 ? colors.deltaGaining : colors.deltaLosing }]}>
+        {formatDelta(deltaMs)}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: 'rgba(19, 23, 31, 0.85)',
+  },
+  delta: {
+    fontFamily: fonts.numeric,
+    fontSize: 44,
+    lineHeight: 52,
+    fontVariant: ['tabular-nums'],
+  },
+  message: {
+    fontFamily: fonts.body,
+    fontSize: 17,
+    lineHeight: 22,
+    color: colors.textMuted,
+  },
+});
