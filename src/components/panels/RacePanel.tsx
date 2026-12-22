@@ -2,13 +2,18 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLiveSnapshot } from '../../state/telemetryStore';
-import { formatDuration } from '../../telemetry/format';
+import { formatDuration, formatLapTime } from '../../telemetry/format';
 import { fiaFlagColor } from '../../telemetry/status';
+import type { TimeTrialDataSet } from '../../telemetry/packets';
 import { colors, fonts } from '../../theme/colors';
 import { StatRow, StatSection } from '../StatSection';
 
 function flagLabel(t: TFunction, flag: number): string {
   return t(`car.fiaFlag.${flag}`, { defaultValue: t('car.fiaFlag.-1') });
+}
+
+function timeTrialValue(set: TimeTrialDataSet): string {
+  return set.valid ? formatLapTime(set.lapTimeMs) : '—';
 }
 
 /** See TelemetryPanel for why these default to 0 and who passes a non-zero value. */
@@ -58,6 +63,40 @@ export function RacePanel({
           ))
         )}
       </StatSection>
+
+      {state.timeTrial && (state.timeTrial.playerSessionBest.valid || state.timeTrial.personalBest.valid || state.timeTrial.rival.valid) ? (
+        <StatSection title={t('race.sectionTimeTrial')}>
+          <StatRow label={t('race.timeTrialSessionBest')} value={timeTrialValue(state.timeTrial.playerSessionBest)} />
+          <StatRow label={t('race.timeTrialPersonalBest')} value={timeTrialValue(state.timeTrial.personalBest)} />
+          <StatRow label={t('race.timeTrialRival')} value={timeTrialValue(state.timeTrial.rival)} last />
+        </StatSection>
+      ) : null}
+
+      {state.lapPositions.length > 0 ? (
+        <StatSection title={t('race.sectionLapPositions')}>
+          {state.lapPositions.map((entry, index) => (
+            <StatRow
+              key={entry.lap}
+              label={t('race.lap', { number: entry.lap })}
+              value={t('race.position', { position: entry.position })}
+              last={index === state.lapPositions.length - 1}
+            />
+          ))}
+        </StatSection>
+      ) : null}
+
+      {state.lobbyPlayers.length > 0 ? (
+        <StatSection title={t('race.sectionLobby')}>
+          {state.lobbyPlayers.map((player, index) => (
+            <StatRow
+              key={index}
+              label={player.name || t('positions.car', { number: player.carNumber })}
+              value={t(`race.readyStatus.${player.readyStatus}`, { defaultValue: t('race.readyStatus.unknown') })}
+              last={index === state.lobbyPlayers.length - 1}
+            />
+          ))}
+        </StatSection>
+      ) : null}
     </ScrollView>
   );
 }

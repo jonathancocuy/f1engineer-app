@@ -25,6 +25,7 @@
     "crashDetected": "¡Choque detectado!",
     "offTrack": "Fuera de pista",
     "wheelLockup": "Bloqueo de rueda",
+    "wrongWay": "¡Vas en contramano!",
     "sessionType": {
       "practice": "Práctica",
       "qualifying": "Clasificación",
@@ -164,6 +165,13 @@
     "sectionFuel": "Combustible",
     "sectionEngine": "Motor",
     "sectionErs": "ERS",
+    "sectionAeroOvertake": "Aero activa y Overtake",
+    "activeAero": "Aero activa",
+    "overtake": "Overtake",
+    "overtakeActive": "Activo",
+    "overtakeReady": "Disponible",
+    "ready": "Disponible",
+    "notAvailable": "No disponible",
     "sectionAssists": "Asistencias",
     "sectionDamage": "Daños",
     "fuelInTank": "Combustible en el tanque",
@@ -281,7 +289,21 @@
     "pitSpeedLimit": "Límite en pits",
     "sessionTimeLeft": "Tiempo restante",
     "zone": "Zona {{number}}",
-    "noFlags": "Todavía no hay datos de zonas."
+    "noFlags": "Todavía no hay datos de zonas.",
+    "sectionTimeTrial": "Contrarreloj",
+    "timeTrialSessionBest": "Mejor de la sesión",
+    "timeTrialPersonalBest": "Mejor personal",
+    "timeTrialRival": "Rival",
+    "sectionLapPositions": "Posiciones por vuelta",
+    "lap": "Vuelta {{number}}",
+    "position": "P{{position}}",
+    "sectionLobby": "Lobby",
+    "readyStatus": {
+      "unknown": "—",
+      "0": "No listo",
+      "1": "Listo",
+      "2": "Mirando"
+    }
   },
   "setup": {
     "sectionAero": "Aerodinámica",

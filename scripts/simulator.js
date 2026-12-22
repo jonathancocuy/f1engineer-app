@@ -38,6 +38,14 @@ const LAP_HISTORY_COUNT = 100;
 const TYRE_STINT_HISTORY_SIZE = 3;
 const TYRE_STINT_HISTORY_COUNT = 8;
 const SESSION_HISTORY_PACKET_SIZE = HEADER_SIZE + 7 + LAP_HISTORY_COUNT * LAP_HISTORY_SIZE + TYRE_STINT_HISTORY_COUNT * TYRE_STINT_HISTORY_SIZE;
+const TIME_TRIAL_DATA_SET_SIZE = 25;
+const TIME_TRIAL_PACKET_SIZE = HEADER_SIZE + 3 * TIME_TRIAL_DATA_SET_SIZE;
+const LOBBY_PLAYER_BLOCK_SIZE = 43;
+const LOBBY_INFO_PACKET_SIZE = HEADER_SIZE + 1 + CARS * LOBBY_PLAYER_BLOCK_SIZE;
+const LAP_POSITIONS_MAX_LAPS = 50;
+const LAP_POSITIONS_PACKET_SIZE = HEADER_SIZE + 2 + LAP_POSITIONS_MAX_LAPS * CARS;
+const CAR_TELEMETRY_2_CAR_BLOCK_SIZE = 10;
+const CAR_TELEMETRY_2_PACKET_SIZE = HEADER_SIZE + CARS * CAR_TELEMETRY_2_CAR_BLOCK_SIZE;
 // Total race distance (across every simulated lap) at which a tyre would be
 // fully worn/damaged, just to see the Tyres/Car screens' numbers move and
 // their severity colors change over the course of a run.
@@ -190,6 +198,33 @@ function buildPositions(playerPosition) {
     history.writeUInt8(16, stintsOffset + 2); // visualCompound
     await out(history);
   }
+  async function sendLobbyInfo() {
+    const lobby = packet(9, LOBBY_INFO_PACKET_SIZE);
+    lobby.writeUInt8(2, HEADER_SIZE); // numPlayers
+    lobby.write('Simulated Driver', HEADER_SIZE + 1 + 5, 32, 'utf8'); // player 0 name
+    lobby.writeUInt8(1, HEADER_SIZE + 1 + 42); // player 0 readyStatus: ready
+    lobby.writeUInt8(1, HEADER_SIZE + 1 + LOBBY_PLAYER_BLOCK_SIZE + 0); // player 1 aiControlled
+    lobby.write('AI Driver 1', HEADER_SIZE + 1 + LOBBY_PLAYER_BLOCK_SIZE + 5, 32, 'utf8');
+    await out(lobby);
+  }
+  async function sendTimeTrial() {
+    const timeTrial = packet(14, TIME_TRIAL_PACKET_SIZE);
+    const personalBestOffset = HEADER_SIZE + TIME_TRIAL_DATA_SET_SIZE;
+    timeTrial.writeUInt32LE(83421, personalBestOffset + 3); // lapTimeMs
+    timeTrial.writeUInt8(1, personalBestOffset + 24); // valid
+    const rivalOffset = HEADER_SIZE + 2 * TIME_TRIAL_DATA_SET_SIZE;
+    timeTrial.writeUInt32LE(82900, rivalOffset + 3);
+    timeTrial.writeUInt8(1, rivalOffset + 24);
+    await out(timeTrial);
+  }
+  async function sendLapPositions(numLaps) {
+    const lapPositions = packet(15, LAP_POSITIONS_PACKET_SIZE);
+    lapPositions.writeUInt8(Math.min(numLaps, LAP_POSITIONS_MAX_LAPS), HEADER_SIZE);
+    lapPositions.writeUInt8(1, HEADER_SIZE + 1); // lapStart
+    const arrayOffset = HEADER_SIZE + 2;
+    for (let lap = 0; lap < numLaps; lap++) lapPositions.writeUInt8(Math.max(1, 5 - lap), arrayOffset + lap * CARS + 0); // player gaining positions
+    await out(lapPositions);
+  }
   async function sendFinalClassification(playerPosition) {
     const classification = packet(8, FINAL_CLASSIFICATION_PACKET_SIZE);
     classification.writeUInt8(CARS, HEADER_SIZE); // numCars
@@ -222,6 +257,8 @@ function buildPositions(playerPosition) {
   await sendParticipants();
   await sendCarSetup();
   await sendTyreSets();
+  await sendLobbyInfo();
+  await sendTimeTrial();
   let last = 0;
   let totalDistance = 0;
   // Simulates a single impact (not gradual wear) partway through lap 2, to exercise
@@ -232,6 +269,7 @@ function buildPositions(playerPosition) {
     const lap = laps[n] || laps[0];
     const end = n === laps.length ? 1500 : LAP_LENGTH_M;
     await sendSessionHistory(n);
+    await sendLapPositions(n);
     for (let d = 0; d < end; d += 25) {
       const braking = [700, 1900, 3100, 4600].some((x) => d > x + lap.late && d < x + 150);
 
@@ -273,6 +311,19 @@ function buildPositions(playerPosition) {
       for (let w = 0; w < 4; w++) telemetry.writeUInt8(offTrack && w >= 2 ? 7 : 0, HEADER_SIZE + 55 + w);
       telemetry.writeInt8(braking ? 2 : 6, TELEMETRY_PACKET_SIZE - 1); // suggested gear
       await out(telemetry);
+
+      // Active aero/overtake available outside braking zones, overtake used once on
+      // lap 1, and a brief "wrong way" flag early on lap 3 - all just to exercise the
+      // Carro screen's new section and the live wrong-way banner.
+      const telemetry2 = packet(16, CAR_TELEMETRY_2_PACKET_SIZE);
+      telemetry2.writeUInt8(braking ? 0 : 1, HEADER_SIZE + 1); // activeAeroAvailable
+      telemetry2.writeUInt16LE(braking ? 50 : 0, HEADER_SIZE + 2); // activeAeroActivationDistance
+      telemetry2.writeUInt8(1, HEADER_SIZE + 4); // overtakeAvailable
+      const overtaking = n === 0 && d > 1900 && d < 2200;
+      telemetry2.writeUInt8(overtaking ? 1 : 0, HEADER_SIZE + 5); // overtakeActive
+      const wrongWay = n === 2 && d > 200 && d < 500;
+      telemetry2.writeUInt8(wrongWay ? 1 : 0, HEADER_SIZE + 9); // drivingWrongWay
+      await out(telemetry2);
 
       // Simulates a locked front-left wheel through lap 2's braking zones, to
       // exercise the "wheel lockup" banner.
