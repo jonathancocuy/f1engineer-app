@@ -26,6 +26,8 @@ const CAR_DAMAGE_PACKET_SIZE = HEADER_SIZE + CARS * CAR_DAMAGE_CAR_BLOCK_SIZE;
 const PARTICIPANTS_PACKET_SIZE = HEADER_SIZE + 1 + CARS * PARTICIPANTS_CAR_BLOCK_SIZE;
 const FINAL_CLASSIFICATION_PACKET_SIZE = HEADER_SIZE + 1 + CARS * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE;
 const EVENT_PACKET_SIZE = HEADER_SIZE + 4 + 12;
+const MOTION_EX_PACKET_SIZE = HEADER_SIZE + 244;
+const MOTION_EX_WHEEL_SLIP_RATIO_OFFSET = 64;
 // Total race distance (across every simulated lap) at which a tyre would be
 // fully worn/damaged, just to see the Tyres/Car screens' numbers move and
 // their severity colors change over the course of a run.
@@ -174,8 +176,19 @@ function buildPositions(playerPosition) {
       for (let w = 0; w < 4; w++) telemetry.writeUInt8(85 + w, HEADER_SIZE + 34 + w);
       telemetry.writeUInt8(105, HEADER_SIZE + 38); // engine temperature
       for (let w = 0; w < 4; w++) telemetry.writeFloatLE(22.5, HEADER_SIZE + 39 + w * 4);
+      // Puts the front wheels on grass (surfaceType 7) for one stretch of lap 3, away
+      // from any braking zone, to exercise the "off track" banner.
+      const offTrack = n === 2 && d > 2500 && d < 2800;
+      for (let w = 0; w < 4; w++) telemetry.writeUInt8(offTrack && w >= 2 ? 7 : 0, HEADER_SIZE + 55 + w);
       telemetry.writeInt8(braking ? 2 : 6, TELEMETRY_PACKET_SIZE - 1); // suggested gear
       await out(telemetry);
+
+      // Simulates a locked front-left wheel through lap 2's braking zones, to
+      // exercise the "wheel lockup" banner.
+      const motionEx = packet(13, MOTION_EX_PACKET_SIZE);
+      const lockedWheelOffset = HEADER_SIZE + MOTION_EX_WHEEL_SLIP_RATIO_OFFSET;
+      motionEx.writeFloatLE(braking && n === 1 ? -0.6 : 0, lockedWheelOffset + 2 * 4); // wheelSlipRatio[FL]
+      await out(motionEx);
 
       const { x, z } = positionAt(d);
       const motion = packet(0, MOTION_PACKET_SIZE);

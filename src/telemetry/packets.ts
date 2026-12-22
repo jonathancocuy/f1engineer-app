@@ -24,6 +24,14 @@
 // Live positions (LapData.car_position @+32), Participants and FinalClassification
 // also come from the f1-packets 2026.1.0 reference, same caveat as above: not yet
 // confirmed against a real game capture.
+//
+// Car Telemetry's surfaceType (per wheel, @+55) and the whole Motion Ex packet
+// (wheelSlipRatio, used for lockup detection) are the same reference, same caveat,
+// plus one more: the reference itself has no enum mapping surface type values to
+// tarmac/grass/gravel/etc. — ON_TRACK_SURFACE_TYPES in telemetryStore.ts is a
+// best guess from community F1 UDP docs, not this project's own source, and needs
+// checking against the real game (e.g. driving onto grass and confirming which
+// value appears) before trusting the "off track" banner it drives.
 
 export const HEADER_SIZE = 29;
 export const CARS = 24;
@@ -50,6 +58,12 @@ export const EVENT_PACKET_SIZE = HEADER_SIZE + 4 + 12;
 // 2026.1.0 reference (f1/packets.py): after m_numMarshalZones (1) + 21 MarshalZone
 // entries (5 bytes each) following the 19 bytes of fields before them.
 const SESSION_SAFETY_CAR_STATUS_OFFSET = 124;
+// Motion Ex carries only the player's own car (no 24-car array): header + a fixed
+// 244-byte body, per the f1-packets 2026.1.0 reference.
+export const MOTION_EX_PACKET_SIZE = HEADER_SIZE + 244;
+// Offset of wheel_slip_ratio within that body: after suspension_position/velocity/
+// acceleration and wheel_speed (4 wheels x 4 bytes, x4 fields = 64 bytes).
+const MOTION_EX_WHEEL_SLIP_RATIO_OFFSET = 64;
 
 export enum PacketId {
   Motion = 0,
@@ -61,6 +75,7 @@ export enum PacketId {
   CarStatus = 7,
   FinalClassification = 8,
   CarDamage = 10,
+  MotionEx = 13,
 }
 
 /** RL, RR, FL, FR — the game's own wheel order for every 4-wide array below. */
@@ -138,12 +153,19 @@ export interface CarTelemetryData {
   tyresInnerTemperature: WheelValues;
   engineTemperature: number;
   tyresPressure: WheelValues;
+  /** Which surface each wheel is touching (0 = tarmac); used to detect leaving the track. */
+  surfaceType: WheelValues;
   suggestedGear: number;
 }
 
 export interface MotionData {
   x: number;
   z: number;
+}
+
+export interface MotionExData {
+  /** How fast each wheel is slipping relative to the car's speed; strongly negative under braking means that wheel is locked. */
+  wheelSlipRatio: WheelValues;
 }
 
 export interface CarStatusData {
@@ -218,6 +240,8 @@ export function expectedSize(packetId: number): number | { min: number } | null 
       return PARTICIPANTS_PACKET_SIZE;
     case PacketId.FinalClassification:
       return FINAL_CLASSIFICATION_PACKET_SIZE;
+    case PacketId.MotionEx:
+      return MOTION_EX_PACKET_SIZE;
     default:
       return null;
   }
@@ -371,9 +395,28 @@ export function readCarTelemetryData(buf: Uint8Array | Buffer, playerCarIndex: n
       view.getFloat32(offset + 47, true),
       view.getFloat32(offset + 51, true),
     ],
+    surfaceType: [
+      view.getUint8(offset + 55),
+      view.getUint8(offset + 56),
+      view.getUint8(offset + 57),
+      view.getUint8(offset + 58),
+    ],
     // Packet-level tail field (after all 24 car blocks), not part of this car's
     // own block; only meaningful for the player's own car.
     suggestedGear: view.getInt8(HEADER_SIZE + CARS * TELEMETRY_CAR_BLOCK_SIZE + 2),
+  };
+}
+
+export function readMotionExData(buf: Uint8Array | Buffer): MotionExData {
+  const view = toDataView(buf);
+  const offset = HEADER_SIZE + MOTION_EX_WHEEL_SLIP_RATIO_OFFSET;
+  return {
+    wheelSlipRatio: [
+      view.getFloat32(offset + 0, true),
+      view.getFloat32(offset + 4, true),
+      view.getFloat32(offset + 8, true),
+      view.getFloat32(offset + 12, true),
+    ],
   };
 }
 

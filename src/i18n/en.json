@@ -23,6 +23,8 @@
     "waitingForTelemetry": "Waiting for telemetry...",
     "noBestLap": "First lap on this track",
     "crashDetected": "Crash detected!",
+    "offTrack": "Off track",
+    "wheelLockup": "Wheel lockup",
     "sessionType": {
       "practice": "Practice",
       "qualifying": "Qualifying",

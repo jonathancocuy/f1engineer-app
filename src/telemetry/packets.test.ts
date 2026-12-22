@@ -11,6 +11,7 @@ import {
   LAP_CAR_BLOCK_SIZE,
   LAP_PACKET_SIZE,
   MOTION_CAR_BLOCK_SIZE,
+  MOTION_EX_PACKET_SIZE,
   MOTION_PACKET_SIZE,
   PacketId,
   PARTICIPANTS_CAR_BLOCK_SIZE,
@@ -29,6 +30,7 @@ import {
   readHeader,
   readLapData,
   readMotionData,
+  readMotionExData,
   readParticipantsPacket,
   readSessionPacket,
 } from './packets';
@@ -59,6 +61,7 @@ describe('expectedSize / matchesExpectedSize', () => {
     expect(expectedSize(PacketId.Motion)).toBe(MOTION_PACKET_SIZE);
     expect(expectedSize(PacketId.Lap)).toBe(LAP_PACKET_SIZE);
     expect(expectedSize(PacketId.CarTelemetry)).toBe(TELEMETRY_PACKET_SIZE);
+    expect(expectedSize(PacketId.MotionEx)).toBe(MOTION_EX_PACKET_SIZE);
 
     expect(matchesExpectedSize(PacketId.Motion, MOTION_PACKET_SIZE)).toBe(true);
     expect(matchesExpectedSize(PacketId.Motion, MOTION_PACKET_SIZE + 1)).toBe(false);
@@ -185,6 +188,8 @@ describe('readCarTelemetryData', () => {
     view.setUint8(offset + 34, 90); // tyresInnerTemperature[RL]
     view.setUint8(offset + 38, 108); // engineTemperature
     view.setFloat32(offset + 39, 22.5, true); // tyresPressure[RL]
+    view.setUint8(offset + 55, 0); // surfaceType[RL]
+    view.setUint8(offset + 57, 7); // surfaceType[FL]
     view.setInt8(TELEMETRY_PACKET_SIZE - 1, 5); // suggestedGear (packet-level tail)
 
     const telemetry = readCarTelemetryData(buf, playerCarIndex);
@@ -199,6 +204,8 @@ describe('readCarTelemetryData', () => {
     expect(telemetry.tyresInnerTemperature[0]).toBe(90);
     expect(telemetry.engineTemperature).toBe(108);
     expect(telemetry.tyresPressure[0]).toBeCloseTo(22.5);
+    expect(telemetry.surfaceType[0]).toBe(0);
+    expect(telemetry.surfaceType[2]).toBe(7);
     expect(telemetry.suggestedGear).toBe(5);
   });
 
@@ -226,6 +233,20 @@ describe('readMotionData', () => {
     const motion = readMotionData(buf, playerCarIndex);
     expect(motion.x).toBeCloseTo(123.25);
     expect(motion.z).toBeCloseTo(-45.5);
+  });
+});
+
+describe('readMotionExData', () => {
+  it('reads wheel slip ratio for the player car (no per-car array)', () => {
+    const buf = new Uint8Array(MOTION_EX_PACKET_SIZE);
+    makeHeader(buf, PacketId.MotionEx);
+    const view = new DataView(buf.buffer);
+    const offset = HEADER_SIZE + 64;
+    view.setFloat32(offset + 8, -0.6, true); // wheelSlipRatio[FL]
+
+    const motionEx = readMotionExData(buf);
+    expect(motionEx.wheelSlipRatio[0]).toBeCloseTo(0);
+    expect(motionEx.wheelSlipRatio[2]).toBeCloseTo(-0.6);
   });
 });
 
@@ -334,6 +355,7 @@ describe('packet sizes', () => {
     expect(CAR_DAMAGE_PACKET_SIZE).toBe(HEADER_SIZE + CARS * CAR_DAMAGE_CAR_BLOCK_SIZE);
     expect(PARTICIPANTS_PACKET_SIZE).toBe(HEADER_SIZE + 1 + CARS * PARTICIPANTS_CAR_BLOCK_SIZE);
     expect(FINAL_CLASSIFICATION_PACKET_SIZE).toBe(HEADER_SIZE + 1 + CARS * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE);
+    expect(MOTION_EX_PACKET_SIZE).toBe(HEADER_SIZE + 244);
   });
 });
 

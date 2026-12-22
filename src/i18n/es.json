@@ -23,6 +23,8 @@
     "waitingForTelemetry": "Esperando telemetría...",
     "noBestLap": "Primera vuelta en esta pista",
     "crashDetected": "¡Choque detectado!",
+    "offTrack": "Fuera de pista",
+    "wheelLockup": "Bloqueo de rueda",
     "sessionType": {
       "practice": "Práctica",
       "qualifying": "Clasificación",
