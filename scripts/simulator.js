@@ -28,6 +28,16 @@ const FINAL_CLASSIFICATION_PACKET_SIZE = HEADER_SIZE + 1 + CARS * FINAL_CLASSIFI
 const EVENT_PACKET_SIZE = HEADER_SIZE + 4 + 12;
 const MOTION_EX_PACKET_SIZE = HEADER_SIZE + 244;
 const MOTION_EX_WHEEL_SLIP_RATIO_OFFSET = 64;
+const CAR_SETUP_CAR_BLOCK_SIZE = 50;
+const CAR_SETUP_PACKET_SIZE = HEADER_SIZE + CARS * CAR_SETUP_CAR_BLOCK_SIZE + 4;
+const TYRE_SET_SIZE = 10;
+const TYRE_SETS_COUNT = 20;
+const TYRE_SETS_PACKET_SIZE = HEADER_SIZE + 1 + TYRE_SETS_COUNT * TYRE_SET_SIZE + 1;
+const LAP_HISTORY_SIZE = 14;
+const LAP_HISTORY_COUNT = 100;
+const TYRE_STINT_HISTORY_SIZE = 3;
+const TYRE_STINT_HISTORY_COUNT = 8;
+const SESSION_HISTORY_PACKET_SIZE = HEADER_SIZE + 7 + LAP_HISTORY_COUNT * LAP_HISTORY_SIZE + TYRE_STINT_HISTORY_COUNT * TYRE_STINT_HISTORY_SIZE;
 // Total race distance (across every simulated lap) at which a tyre would be
 // fully worn/damaged, just to see the Tyres/Car screens' numbers move and
 // their severity colors change over the course of a run.
@@ -136,6 +146,50 @@ function buildPositions(playerPosition) {
     }
     await out(participants);
   }
+  async function sendCarSetup() {
+    const setup = packet(5, CAR_SETUP_PACKET_SIZE);
+    const offset = HEADER_SIZE; // player (car 0) block
+    setup.writeUInt8(4, offset + 0); // frontWing
+    setup.writeUInt8(6, offset + 1); // rearWing
+    setup.writeUInt8(55, offset + 2); // onThrottle
+    setup.writeUInt8(45, offset + 3); // offThrottle
+    setup.writeFloatLE(-2.8, offset + 4); // frontCamber
+    setup.writeFloatLE(-1.4, offset + 8); // rearCamber
+    setup.writeUInt8(55, offset + 27); // brakeBias
+    for (let w = 0; w < 4; w++) setup.writeFloatLE(23 + w * 0.2, offset + 29 + w * 4); // tyresPressure
+    setup.writeUInt8(0, offset + 45); // ballast
+    setup.writeFloatLE(45.5, offset + 46); // fuelLoad
+    await out(setup);
+  }
+  async function sendTyreSets() {
+    const tyreSets = packet(12, TYRE_SETS_PACKET_SIZE);
+    tyreSets.writeUInt8(0, HEADER_SIZE); // carIdx: player
+    for (let i = 0; i < TYRE_SETS_COUNT; i++) {
+      const offset = HEADER_SIZE + 1 + i * TYRE_SET_SIZE;
+      const compound = i < 8 ? 16 : i < 16 ? 17 : 18; // soft, medium, hard
+      tyreSets.writeUInt8(compound, offset + 0); // actualCompound
+      tyreSets.writeUInt8(compound, offset + 1); // visualCompound
+      tyreSets.writeUInt8(i === 0 ? 35 : 0, offset + 2); // wear: the fitted set has some wear
+      tyreSets.writeUInt8(i < 6 ? 1 : 0, offset + 3); // available: only a few sets left
+      tyreSets.writeUInt8(10, offset + 5); // lifeSpan
+      tyreSets.writeUInt8(i === 0 ? 7 : 10, offset + 6); // usableLife
+      tyreSets.writeInt16LE(i === 0 ? 0 : 200 + i * 10, offset + 7); // lapDeltaTimeMs
+      tyreSets.writeUInt8(i === 0 ? 1 : 0, offset + 9); // fitted
+    }
+    tyreSets.writeUInt8(0, HEADER_SIZE + 1 + TYRE_SETS_COUNT * TYRE_SET_SIZE); // fittedIdx
+    await out(tyreSets);
+  }
+  async function sendSessionHistory(numLaps) {
+    const history = packet(11, SESSION_HISTORY_PACKET_SIZE);
+    history.writeUInt8(0, HEADER_SIZE); // carIdx: player
+    history.writeUInt8(numLaps, HEADER_SIZE + 1);
+    history.writeUInt8(1, HEADER_SIZE + 2); // numTyreStints: one stint so far
+    const stintsOffset = HEADER_SIZE + 7 + LAP_HISTORY_COUNT * LAP_HISTORY_SIZE;
+    history.writeUInt8(numLaps, stintsOffset + 0); // endLap: still on this stint
+    history.writeUInt8(16, stintsOffset + 1); // actualCompound: soft
+    history.writeUInt8(16, stintsOffset + 2); // visualCompound
+    await out(history);
+  }
   async function sendFinalClassification(playerPosition) {
     const classification = packet(8, FINAL_CLASSIFICATION_PACKET_SIZE);
     classification.writeUInt8(CARS, HEADER_SIZE); // numCars
@@ -166,6 +220,8 @@ function buildPositions(playerPosition) {
 
   await sendSession(0);
   await sendParticipants();
+  await sendCarSetup();
+  await sendTyreSets();
   let last = 0;
   let totalDistance = 0;
   // Simulates a single impact (not gradual wear) partway through lap 2, to exercise
@@ -175,6 +231,7 @@ function buildPositions(playerPosition) {
   for (let n = 0; n <= laps.length; n++) {
     const lap = laps[n] || laps[0];
     const end = n === laps.length ? 1500 : LAP_LENGTH_M;
+    await sendSessionHistory(n);
     for (let d = 0; d < end; d += 25) {
       const braking = [700, 1900, 3100, 4600].some((x) => d > x + lap.late && d < x + 150);
 

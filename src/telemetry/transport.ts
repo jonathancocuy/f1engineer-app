@@ -13,6 +13,7 @@ import {
   matchesExpectedSize,
   readAllCarPositions,
   readCarDamageData,
+  readCarSetupData,
   readCarStatusData,
   readCarTelemetryData,
   readEventPacket,
@@ -22,10 +23,13 @@ import {
   readMotionData,
   readMotionExData,
   readParticipantsPacket,
+  readSessionHistoryData,
   readSessionPacket,
+  readTyreSetsData,
 } from './packets';
 import {
   ingestCarDamage,
+  ingestCarSetup,
   ingestCarStatus,
   ingestEvent,
   ingestFinalClassification,
@@ -36,7 +40,9 @@ import {
   ingestParticipants,
   ingestPlayerCarIndex,
   ingestSession,
+  ingestSessionHistory,
   ingestTelemetry,
+  ingestTyreSets,
   resetSessionIfChanged,
   setWarning,
 } from '../state/telemetryStore';
@@ -191,6 +197,15 @@ function handlePacket(buf: Uint8Array) {
     case PacketId.MotionEx:
       // No per-car array to index into — this packet only ever carries the player's own car.
       ingestMotionEx(readMotionExData(buf));
+      break;
+    case PacketId.CarSetup:
+      if (player < CARS) ingestCarSetup(readCarSetupData(buf, player));
+      break;
+    case PacketId.TyreSets:
+      ingestTyreSets(readTyreSetsData(buf), player);
+      break;
+    case PacketId.SessionHistory:
+      ingestSessionHistory(readSessionHistoryData(buf), player);
       break;
     default:
       break;

@@ -1,6 +1,8 @@
 import {
   CAR_DAMAGE_CAR_BLOCK_SIZE,
   CAR_DAMAGE_PACKET_SIZE,
+  CAR_SETUP_CAR_BLOCK_SIZE,
+  CAR_SETUP_PACKET_SIZE,
   CAR_STATUS_CAR_BLOCK_SIZE,
   CAR_STATUS_PACKET_SIZE,
   CARS,
@@ -16,13 +18,18 @@ import {
   PacketId,
   PARTICIPANTS_CAR_BLOCK_SIZE,
   PARTICIPANTS_PACKET_SIZE,
+  SESSION_HISTORY_PACKET_SIZE,
   SESSION_PACKET_MIN_SIZE,
   TELEMETRY_CAR_BLOCK_SIZE,
   TELEMETRY_PACKET_SIZE,
+  TYRE_SETS_COUNT,
+  TYRE_SETS_PACKET_SIZE,
+  TYRE_STINT_HISTORY_COUNT,
   expectedSize,
   matchesExpectedSize,
   readAllCarPositions,
   readCarDamageData,
+  readCarSetupData,
   readCarStatusData,
   readCarTelemetryData,
   readEventPacket,
@@ -32,7 +39,9 @@ import {
   readMotionData,
   readMotionExData,
   readParticipantsPacket,
+  readSessionHistoryData,
   readSessionPacket,
+  readTyreSetsData,
 } from './packets';
 
 function makeHeader(buf: Uint8Array, packetId: number, playerCarIndex = 0, sessionUid = 123456789n): void {
@@ -395,6 +404,89 @@ describe('readCarDamageData', () => {
   });
 });
 
+describe('readCarSetupData', () => {
+  it('reads aero, suspension, brakes and tyre pressure fields', () => {
+    const buf = new Uint8Array(CAR_SETUP_PACKET_SIZE);
+    makeHeader(buf, PacketId.CarSetup);
+    const playerCarIndex = 2;
+    const offset = HEADER_SIZE + playerCarIndex * CAR_SETUP_CAR_BLOCK_SIZE;
+    const view = new DataView(buf.buffer);
+    view.setUint8(offset + 0, 5); // frontWing
+    view.setUint8(offset + 1, 7); // rearWing
+    view.setFloat32(offset + 4, -2.5, true); // frontCamber
+    view.setUint8(offset + 27, 55); // brakeBias
+    view.setFloat32(offset + 29, 22.5, true); // tyresPressure[RL]
+    view.setFloat32(offset + 41, 23.5, true); // tyresPressure[FR]
+    view.setUint8(offset + 45, 3); // ballast
+    view.setFloat32(offset + 46, 42.3, true); // fuelLoad
+
+    const setup = readCarSetupData(buf, playerCarIndex);
+    expect(setup.frontWing).toBe(5);
+    expect(setup.rearWing).toBe(7);
+    expect(setup.frontCamber).toBeCloseTo(-2.5);
+    expect(setup.brakeBias).toBe(55);
+    expect(setup.tyresPressure[0]).toBeCloseTo(22.5);
+    expect(setup.tyresPressure[3]).toBeCloseTo(23.5);
+    expect(setup.ballast).toBe(3);
+    expect(setup.fuelLoad).toBeCloseTo(42.3);
+  });
+});
+
+describe('readTyreSetsData', () => {
+  it('reads the car index, tyre set entries and the fitted index', () => {
+    const buf = new Uint8Array(TYRE_SETS_PACKET_SIZE);
+    makeHeader(buf, PacketId.TyreSets);
+    const view = new DataView(buf.buffer);
+    view.setUint8(HEADER_SIZE, 1); // carIdx
+    const setOffset = HEADER_SIZE + 1 + 3 * 10; // tyre set index 3
+    view.setUint8(setOffset + 0, 16); // actualCompound: soft
+    view.setUint8(setOffset + 1, 16); // visualCompound
+    view.setUint8(setOffset + 2, 40); // wear
+    view.setUint8(setOffset + 3, 1); // available
+    view.setInt16(setOffset + 7, -120, true); // lapDeltaTimeMs
+    view.setUint8(setOffset + 9, 1); // fitted
+    view.setUint8(HEADER_SIZE + 1 + TYRE_SETS_COUNT * 10, 3); // fittedIdx
+
+    const tyreSets = readTyreSetsData(buf);
+    expect(tyreSets.carIndex).toBe(1);
+    expect(tyreSets.tyreSets).toHaveLength(TYRE_SETS_COUNT);
+    expect(tyreSets.tyreSets[3].actualCompound).toBe(16);
+    expect(tyreSets.tyreSets[3].wear).toBe(40);
+    expect(tyreSets.tyreSets[3].available).toBe(true);
+    expect(tyreSets.tyreSets[3].lapDeltaTimeMs).toBe(-120);
+    expect(tyreSets.tyreSets[3].fitted).toBe(true);
+    expect(tyreSets.tyreSets[0].available).toBe(false);
+    expect(tyreSets.fittedIndex).toBe(3);
+  });
+});
+
+describe('readSessionHistoryData', () => {
+  it('reads lap/stint counters and the tyre stint history array', () => {
+    const buf = new Uint8Array(SESSION_HISTORY_PACKET_SIZE);
+    makeHeader(buf, PacketId.SessionHistory);
+    const view = new DataView(buf.buffer);
+    view.setUint8(HEADER_SIZE, 0); // carIdx
+    view.setUint8(HEADER_SIZE + 1, 12); // numLaps
+    view.setUint8(HEADER_SIZE + 2, 2); // numTyreStints
+    view.setUint8(HEADER_SIZE + 3, 7); // bestLapTimeLapNum
+    const stintsOffset = HEADER_SIZE + 7 + 100 * 14;
+    view.setUint8(stintsOffset + 0, 12); // stint 0 endLap
+    view.setUint8(stintsOffset + 1, 16); // stint 0 actualCompound
+    view.setUint8(stintsOffset + 3, 20); // stint 1 endLap
+    view.setUint8(stintsOffset + 4, 17); // stint 1 actualCompound
+
+    const history = readSessionHistoryData(buf);
+    expect(history.carIndex).toBe(0);
+    expect(history.numLaps).toBe(12);
+    expect(history.numTyreStints).toBe(2);
+    expect(history.bestLapTimeLapNum).toBe(7);
+    expect(history.tyreStints).toHaveLength(2);
+    expect(history.tyreStints[0]).toEqual({ endLap: 12, actualCompound: 16, visualCompound: 0 });
+    expect(history.tyreStints[1].endLap).toBe(20);
+    expect(history.tyreStints[1].actualCompound).toBe(17);
+  });
+});
+
 describe('packet sizes', () => {
   it('derives packet sizes from header + per-car blocks + footer bytes', () => {
     expect(LAP_PACKET_SIZE).toBe(HEADER_SIZE + CARS * LAP_CAR_BLOCK_SIZE + 2);
@@ -405,6 +497,9 @@ describe('packet sizes', () => {
     expect(PARTICIPANTS_PACKET_SIZE).toBe(HEADER_SIZE + 1 + CARS * PARTICIPANTS_CAR_BLOCK_SIZE);
     expect(FINAL_CLASSIFICATION_PACKET_SIZE).toBe(HEADER_SIZE + 1 + CARS * FINAL_CLASSIFICATION_CAR_BLOCK_SIZE);
     expect(MOTION_EX_PACKET_SIZE).toBe(HEADER_SIZE + 244);
+    expect(CAR_SETUP_PACKET_SIZE).toBe(HEADER_SIZE + CARS * CAR_SETUP_CAR_BLOCK_SIZE + 4);
+    expect(TYRE_SETS_PACKET_SIZE).toBe(HEADER_SIZE + 1 + TYRE_SETS_COUNT * 10 + 1);
+    expect(SESSION_HISTORY_PACKET_SIZE).toBe(HEADER_SIZE + 7 + 100 * 14 + TYRE_STINT_HISTORY_COUNT * 3);
   });
 });
 
