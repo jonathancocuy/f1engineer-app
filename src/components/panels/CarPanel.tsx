@@ -26,7 +26,7 @@ export function CarPanel({
 }) {
   const state = useLiveSnapshot(active);
   const { t } = useTranslation();
-  const { carStatus, carDamage, telemetry } = state;
+  const { carStatus, carDamage, telemetry, carTelemetry2 } = state;
 
   if (!carStatus) {
     return (
@@ -70,6 +70,27 @@ export function CarPanel({
         <StatRow label={t('car.ersHarvestedMguh')} value={`${Math.round(carStatus.ersHarvestedThisLapMguh / 1000)} kJ`} />
         <StatRow label={t('car.ersDeployedThisLap')} value={`${Math.round(carStatus.ersDeployedThisLap / 1000)} kJ`} last />
       </StatSection>
+
+      {carTelemetry2 ? (
+        <StatSection title={t('car.sectionAeroOvertake')}>
+          <StatRow
+            label={t('car.activeAero')}
+            value={carTelemetry2.activeAeroAvailable ? t('car.ready') : t('car.notAvailable')}
+          />
+          <StatRow
+            label={t('car.overtake')}
+            value={
+              !carTelemetry2.overtakeAvailable
+                ? t('car.notAvailable')
+                : carTelemetry2.overtakeActive
+                  ? t('car.overtakeActive')
+                  : t('car.overtakeReady')
+            }
+            valueColor={carTelemetry2.overtakeActive ? colors.deltaGaining : undefined}
+            last
+          />
+        </StatSection>
+      ) : null}
 
       <StatSection title={t('car.sectionAssists')}>
         <StatRow label={t('car.tractionControlLabel')} value={enumLabel(t, 'tractionControl', carStatus.tractionControl)} />

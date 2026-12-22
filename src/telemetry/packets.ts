@@ -112,6 +112,24 @@ const SESSION_HISTORY_LAP_ARRAY_SIZE = LAP_HISTORY_COUNT * LAP_HISTORY_SIZE;
 export const SESSION_HISTORY_PACKET_SIZE =
   HEADER_SIZE + SESSION_HISTORY_HEADER_FIELDS_SIZE + SESSION_HISTORY_LAP_ARRAY_SIZE + TYRE_STINT_HISTORY_COUNT * TYRE_STINT_HISTORY_SIZE;
 
+// Time Trial, Lobby Info, Lap Positions and Car Telemetry 2, per the f1-packets
+// 2026.1.0 reference, same caveat as the rest of this file. Time Trial carries 3
+// fixed data sets (not a 24-car array); Lobby Info and Lap Positions are each a
+// single flat array (24 players, and 50 laps x 24 cars respectively); Car
+// Telemetry 2 is a 24-car array of the 2026 active-aero/overtake fields that
+// don't fit in the original (pre-2026) Car Telemetry packet.
+const TIME_TRIAL_DATA_SET_SIZE = 25;
+export const TIME_TRIAL_PACKET_SIZE = HEADER_SIZE + 3 * TIME_TRIAL_DATA_SET_SIZE;
+
+export const LOBBY_PLAYER_BLOCK_SIZE = 43;
+export const LOBBY_INFO_PACKET_SIZE = HEADER_SIZE + 1 + CARS * LOBBY_PLAYER_BLOCK_SIZE;
+
+export const LAP_POSITIONS_MAX_LAPS = 50;
+export const LAP_POSITIONS_PACKET_SIZE = HEADER_SIZE + 2 + LAP_POSITIONS_MAX_LAPS * CARS;
+
+export const CAR_TELEMETRY_2_CAR_BLOCK_SIZE = 10;
+export const CAR_TELEMETRY_2_PACKET_SIZE = HEADER_SIZE + CARS * CAR_TELEMETRY_2_CAR_BLOCK_SIZE;
+
 export enum PacketId {
   Motion = 0,
   Session = 1,
@@ -122,10 +140,14 @@ export enum PacketId {
   CarTelemetry = 6,
   CarStatus = 7,
   FinalClassification = 8,
+  LobbyInfo = 9,
   CarDamage = 10,
   SessionHistory = 11,
   TyreSets = 12,
   MotionEx = 13,
+  TimeTrial = 14,
+  LapPositions = 15,
+  CarTelemetry2 = 16,
 }
 
 /** RL, RR, FL, FR — the game's own wheel order for every 4-wide array below. */
@@ -314,6 +336,54 @@ export interface SessionHistoryData {
   tyreStints: TyreStintEntry[];
 }
 
+/** One lobby player, read from the Lobby Info packet (only populated pre-race, in an online lobby). */
+export interface LobbyPlayerEntry {
+  aiControlled: boolean;
+  name: string;
+  carNumber: number;
+  /** 0 = not ready, 1 = ready, 2 = spectating. */
+  readyStatus: number;
+}
+
+export interface LobbyInfoPacket {
+  players: LobbyPlayerEntry[];
+}
+
+/** The player's own race position on each lap covered by the Lap Positions packet. */
+export interface LapPositionEntry {
+  lap: number;
+  position: number;
+}
+
+/** One of the three data sets in the Time Trial packet. */
+export interface TimeTrialDataSet {
+  carIndex: number;
+  lapTimeMs: number;
+  sector1TimeMs: number;
+  sector2TimeMs: number;
+  sector3TimeMs: number;
+  valid: boolean;
+}
+
+export interface TimeTrialPacket {
+  playerSessionBest: TimeTrialDataSet;
+  personalBest: TimeTrialDataSet;
+  rival: TimeTrialDataSet;
+}
+
+/** The 2026-specific active-aero and overtake ("push to pass") systems, per car. */
+export interface CarTelemetry2Data {
+  activeAeroMode: number;
+  activeAeroAvailable: boolean;
+  /** Distance in meters until active aero can next be toggled. */
+  activeAeroActivationDistance: number;
+  overtakeAvailable: boolean;
+  overtakeActive: boolean;
+  /** Distance in meters until overtake can next be activated. */
+  overtakeActivationDistance: number;
+  drivingWrongWay: boolean;
+}
+
 export interface CarStatusData {
   tractionControl: number;
   antiLockBrakes: boolean;
@@ -394,6 +464,14 @@ export function expectedSize(packetId: number): number | { min: number } | null 
       return TYRE_SETS_PACKET_SIZE;
     case PacketId.SessionHistory:
       return SESSION_HISTORY_PACKET_SIZE;
+    case PacketId.LobbyInfo:
+      return LOBBY_INFO_PACKET_SIZE;
+    case PacketId.TimeTrial:
+      return TIME_TRIAL_PACKET_SIZE;
+    case PacketId.LapPositions:
+      return LAP_POSITIONS_PACKET_SIZE;
+    case PacketId.CarTelemetry2:
+      return CAR_TELEMETRY_2_PACKET_SIZE;
     default:
       return null;
   }
@@ -684,6 +762,70 @@ export function readSessionHistoryData(buf: Uint8Array | Buffer): SessionHistory
     numTyreStints,
     bestLapTimeLapNum: view.getUint8(HEADER_SIZE + 3),
     tyreStints,
+  };
+}
+
+export function readLobbyInfoPacket(buf: Uint8Array | Buffer): LobbyInfoPacket {
+  const view = toDataView(buf);
+  const numPlayers = Math.min(view.getUint8(HEADER_SIZE), CARS);
+  const players: LobbyPlayerEntry[] = [];
+  for (let i = 0; i < numPlayers; i++) {
+    const offset = HEADER_SIZE + 1 + i * LOBBY_PLAYER_BLOCK_SIZE;
+    players.push({
+      aiControlled: view.getUint8(offset + 0) === 1,
+      name: readCString(view, offset + 5, 32),
+      carNumber: view.getUint8(offset + 37),
+      readyStatus: view.getUint8(offset + 42),
+    });
+  }
+  return { players };
+}
+
+/** Reads just the player's own position on each lap this packet covers. */
+export function readLapPositionsData(buf: Uint8Array | Buffer, playerCarIndex: number): LapPositionEntry[] {
+  const view = toDataView(buf);
+  const numLaps = Math.min(view.getUint8(HEADER_SIZE), LAP_POSITIONS_MAX_LAPS);
+  const lapStart = view.getUint8(HEADER_SIZE + 1);
+  const arrayOffset = HEADER_SIZE + 2;
+  const entries: LapPositionEntry[] = [];
+  for (let i = 0; i < numLaps; i++) {
+    const position = view.getUint8(arrayOffset + i * CARS + playerCarIndex);
+    if (position > 0) entries.push({ lap: lapStart + i, position });
+  }
+  return entries;
+}
+
+function readTimeTrialDataSet(view: DataView, offset: number): TimeTrialDataSet {
+  return {
+    carIndex: view.getUint8(offset + 0),
+    lapTimeMs: view.getUint32(offset + 3, true),
+    sector1TimeMs: view.getUint32(offset + 7, true),
+    sector2TimeMs: view.getUint32(offset + 11, true),
+    sector3TimeMs: view.getUint32(offset + 15, true),
+    valid: view.getUint8(offset + 24) === 1,
+  };
+}
+
+export function readTimeTrialPacket(buf: Uint8Array | Buffer): TimeTrialPacket {
+  const view = toDataView(buf);
+  return {
+    playerSessionBest: readTimeTrialDataSet(view, HEADER_SIZE),
+    personalBest: readTimeTrialDataSet(view, HEADER_SIZE + TIME_TRIAL_DATA_SET_SIZE),
+    rival: readTimeTrialDataSet(view, HEADER_SIZE + 2 * TIME_TRIAL_DATA_SET_SIZE),
+  };
+}
+
+export function readCarTelemetry2Data(buf: Uint8Array | Buffer, playerCarIndex: number): CarTelemetry2Data {
+  const view = toDataView(buf);
+  const offset = HEADER_SIZE + playerCarIndex * CAR_TELEMETRY_2_CAR_BLOCK_SIZE;
+  return {
+    activeAeroMode: view.getUint8(offset + 0),
+    activeAeroAvailable: view.getUint8(offset + 1) === 1,
+    activeAeroActivationDistance: view.getUint16(offset + 2, true),
+    overtakeAvailable: view.getUint8(offset + 4) === 1,
+    overtakeActive: view.getUint8(offset + 5) === 1,
+    overtakeActivationDistance: view.getUint16(offset + 6, true),
+    drivingWrongWay: view.getUint8(offset + 9) === 1,
   };
 }
 

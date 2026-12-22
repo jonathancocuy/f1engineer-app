@@ -25,6 +25,7 @@
     "crashDetected": "Crash detected!",
     "offTrack": "Off track",
     "wheelLockup": "Wheel lockup",
+    "wrongWay": "Wrong way!",
     "sessionType": {
       "practice": "Practice",
       "qualifying": "Qualifying",
@@ -164,6 +165,13 @@
     "sectionFuel": "Fuel",
     "sectionEngine": "Engine",
     "sectionErs": "ERS",
+    "sectionAeroOvertake": "Active aero and Overtake",
+    "activeAero": "Active aero",
+    "overtake": "Overtake",
+    "overtakeActive": "Active",
+    "overtakeReady": "Ready",
+    "ready": "Ready",
+    "notAvailable": "Not available",
     "sectionAssists": "Assists",
     "sectionDamage": "Damage",
     "fuelInTank": "Fuel in tank",
@@ -281,7 +289,21 @@
     "pitSpeedLimit": "Pit speed limit",
     "sessionTimeLeft": "Time left",
     "zone": "Zone {{number}}",
-    "noFlags": "No zone data yet."
+    "noFlags": "No zone data yet.",
+    "sectionTimeTrial": "Time Trial",
+    "timeTrialSessionBest": "Session best",
+    "timeTrialPersonalBest": "Personal best",
+    "timeTrialRival": "Rival",
+    "sectionLapPositions": "Positions by lap",
+    "lap": "Lap {{number}}",
+    "position": "P{{position}}",
+    "sectionLobby": "Lobby",
+    "readyStatus": {
+      "unknown": "—",
+      "0": "Not ready",
+      "1": "Ready",
+      "2": "Spectating"
+    }
   },
   "setup": {
     "sectionAero": "Aerodynamics",

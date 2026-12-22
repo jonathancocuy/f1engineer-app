@@ -15,26 +15,33 @@ import {
   readCarDamageData,
   readCarSetupData,
   readCarStatusData,
+  readCarTelemetry2Data,
   readCarTelemetryData,
   readEventPacket,
   readFinalClassificationPacket,
   readHeader,
   readLapData,
+  readLapPositionsData,
+  readLobbyInfoPacket,
   readMotionData,
   readMotionExData,
   readParticipantsPacket,
   readSessionHistoryData,
   readSessionPacket,
+  readTimeTrialPacket,
   readTyreSetsData,
 } from './packets';
 import {
   ingestCarDamage,
   ingestCarSetup,
   ingestCarStatus,
+  ingestCarTelemetry2,
   ingestEvent,
   ingestFinalClassification,
   ingestLap,
   ingestLapPositions,
+  ingestLapPositionsHistory,
+  ingestLobbyInfo,
   ingestMotion,
   ingestMotionEx,
   ingestParticipants,
@@ -42,6 +49,7 @@ import {
   ingestSession,
   ingestSessionHistory,
   ingestTelemetry,
+  ingestTimeTrial,
   ingestTyreSets,
   resetSessionIfChanged,
   setWarning,
@@ -206,6 +214,18 @@ function handlePacket(buf: Uint8Array) {
       break;
     case PacketId.SessionHistory:
       ingestSessionHistory(readSessionHistoryData(buf), player);
+      break;
+    case PacketId.LobbyInfo:
+      ingestLobbyInfo(readLobbyInfoPacket(buf));
+      break;
+    case PacketId.TimeTrial:
+      ingestTimeTrial(readTimeTrialPacket(buf));
+      break;
+    case PacketId.LapPositions:
+      if (player < CARS) ingestLapPositionsHistory(readLapPositionsData(buf, player));
+      break;
+    case PacketId.CarTelemetry2:
+      if (player < CARS) ingestCarTelemetry2(readCarTelemetry2Data(buf, player));
       break;
     default:
       break;

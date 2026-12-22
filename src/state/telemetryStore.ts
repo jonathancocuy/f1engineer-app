@@ -7,17 +7,22 @@ import type {
   CarDamageData,
   CarSetupData,
   CarStatusData,
+  CarTelemetry2Data,
   CarTelemetryData,
   EventPayload,
   FinalClassificationEntry,
   LapData,
+  LapPositionEntry,
   LivePositionEntry,
+  LobbyInfoPacket,
+  LobbyPlayerEntry,
   MarshalZoneEntry,
   MotionData,
   MotionExData,
   ParticipantData,
   SessionHistoryData,
   SessionPacket,
+  TimeTrialPacket,
   TyreSetEntry,
   TyreSetsData,
   TyreStintEntry,
@@ -97,6 +102,16 @@ export interface LiveState {
   tyreSets: TyreSetEntry[];
   /** This session's tyre stints so far (compound used, lap it ended on), for the Setup screen. */
   tyreStints: TyreStintEntry[];
+  /** Connected players, for the Carrera screen's Lobby section; empty outside an online pre-race lobby. */
+  lobbyPlayers: LobbyPlayerEntry[];
+  /** The player's own position on each lap seen so far, for the Carrera screen. */
+  lapPositions: LapPositionEntry[];
+  /** Session best / personal best / rival lap, for the Análisis screen during a Time Trial session. */
+  timeTrial: TimeTrialPacket | null;
+  /** Active aero and overtake (2026-spec systems), for the Carro screen. */
+  carTelemetry2: CarTelemetry2Data | null;
+  /** True while the game reports the player going the wrong way around the track. */
+  drivingWrongWay: boolean;
   /** This device's own car, as reported in every packet's header. */
   playerCarIndex: number;
   /** Grid info (driver names...) for every car, indexed by car index. */
@@ -160,6 +175,11 @@ const initialState: LiveState = {
   carSetup: null,
   tyreSets: [],
   tyreStints: [],
+  lobbyPlayers: [],
+  lapPositions: [],
+  timeTrial: null,
+  carTelemetry2: null,
+  drivingWrongWay: false,
   playerCarIndex: 0,
   participants: null,
   livePositions: null,
@@ -414,6 +434,22 @@ export function ingestSessionHistory(data: SessionHistoryData, playerCarIndex: n
   setState({ tyreStints: data.tyreStints });
 }
 
+export function ingestLobbyInfo(data: LobbyInfoPacket) {
+  setState({ lobbyPlayers: data.players });
+}
+
+export function ingestLapPositionsHistory(entries: LapPositionEntry[]) {
+  setState({ lapPositions: entries });
+}
+
+export function ingestTimeTrial(data: TimeTrialPacket) {
+  setState({ timeTrial: data });
+}
+
+export function ingestCarTelemetry2(data: CarTelemetry2Data) {
+  setState({ carTelemetry2: data, drivingWrongWay: data.drivingWrongWay });
+}
+
 export function ingestPlayerCarIndex(index: number) {
   if (index === state.playerCarIndex) return;
   setState({ playerCarIndex: index });
@@ -460,6 +496,10 @@ export function resetSessionIfChanged(uid: bigint) {
     wheelLockupWarning: false,
     tyreSets: [],
     tyreStints: [],
+    lobbyPlayers: [],
+    lapPositions: [],
+    timeTrial: null,
+    drivingWrongWay: false,
   });
 }
 
