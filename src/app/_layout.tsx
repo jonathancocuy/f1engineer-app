@@ -65,6 +65,8 @@ export default function RootLayout() {
         <Stack.Screen name="positions" options={{ title: t('nav.positions') }} />
         <Stack.Screen name="session" options={{ title: t('history.sessionTitle') }} />
         <Stack.Screen name="analysis" options={{ title: t('nav.analysis') }} />
+        <Stack.Screen name="environment" options={{ title: t('nav.environment') }} />
+        <Stack.Screen name="race" options={{ title: t('nav.race') }} />
       </Stack>
     </>
   );

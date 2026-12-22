@@ -158,11 +158,9 @@ function handlePacket(buf: Uint8Array) {
   const player = header.playerCarIndex;
 
   switch (header.packetId) {
-    case PacketId.Session: {
-      const session = readSessionPacket(buf);
-      ingestSession(session.track, session.sessionType, session.safetyCarStatus);
+    case PacketId.Session:
+      ingestSession(readSessionPacket(buf));
       break;
-    }
     case PacketId.Event: {
       const event = readEventPacket(buf);
       if (event) ingestEvent(event);

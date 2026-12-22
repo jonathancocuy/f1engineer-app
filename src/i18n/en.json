@@ -47,7 +47,9 @@
     "car": "Car",
     "tyres": "Tyres",
     "positions": "Positions",
-    "analysis": "Analysis"
+    "analysis": "Analysis",
+    "environment": "Weather",
+    "race": "Race"
   },
   "pitWall": {
     "telemetrySubtitle": "Speed, gear, RPM",
@@ -55,6 +57,8 @@
     "tyresSubtitle": "Pressure, temperature, wear",
     "positionsSubtitle": "Live and final classification",
     "analysisSubtitle": "Compare laps corner by corner",
+    "environmentSubtitle": "Current weather and forecast",
+    "raceSubtitle": "Laps, time left and flags",
     "lastLap": "Last recorded lap",
     "noLapsYet": "Play a lap to see your data here."
   },
@@ -246,5 +250,35 @@
   },
   "analysis": {
     "pickFromHistory": "Pick a lap from History to compare it against the best lap."
+  },
+  "environment": {
+    "sectionCurrent": "Current conditions",
+    "sectionForecast": "Forecast",
+    "weatherLabel": "Weather",
+    "trackTemperature": "Track temperature",
+    "airTemperature": "Air temperature",
+    "rainChance": "Rain chance",
+    "weather": {
+      "unknown": "Weather #{{weather}}",
+      "0": "Clear",
+      "1": "Light cloud",
+      "2": "Overcast",
+      "3": "Light rain",
+      "4": "Heavy rain",
+      "5": "Storm"
+    },
+    "forecastNow": "Now",
+    "forecastInMinutes": "+{{minutes}} min",
+    "noForecast": "No forecast yet."
+  },
+  "race": {
+    "sectionSession": "Session",
+    "sectionFlags": "Flags by zone",
+    "totalLaps": "Total laps",
+    "trackLength": "Track length",
+    "pitSpeedLimit": "Pit speed limit",
+    "sessionTimeLeft": "Time left",
+    "zone": "Zone {{number}}",
+    "noFlags": "No zone data yet."
   }
 }

@@ -11,9 +11,12 @@ import type {
   FinalClassificationEntry,
   LapData,
   LivePositionEntry,
+  MarshalZoneEntry,
   MotionData,
   MotionExData,
   ParticipantData,
+  SessionPacket,
+  WeatherForecastSample,
   WheelValues,
 } from '../telemetry/packets';
 import { classifySector } from '../telemetry/sectors';
@@ -53,6 +56,17 @@ export interface LiveState {
   sessionType: number;
   /** 0 = none, 1 = full safety car, 2 = virtual safety car, 3 = formation lap. */
   safetyCarStatus: number;
+  /** Current weather, track/air temperature, lap count, pit limit, flags by zone and upcoming forecast, for the Clima/Carrera screens. */
+  weather: number;
+  trackTemperature: number;
+  airTemperature: number;
+  totalLaps: number;
+  trackLength: number;
+  pitSpeedLimit: number;
+  sessionTimeLeftS: number;
+  sessionDurationS: number;
+  marshalZones: MarshalZoneEntry[];
+  weatherForecast: WeatherForecastSample[];
   /** Most recent red/chequered flag or safety car event, cleared automatically after a few seconds. */
   flagEvent: FlagEvent | null;
   warning: Warning | null;
@@ -111,6 +125,16 @@ const initialState: LiveState = {
   track: -1,
   sessionType: 0,
   safetyCarStatus: 0,
+  weather: 0,
+  trackTemperature: 0,
+  airTemperature: 0,
+  totalLaps: 0,
+  trackLength: 0,
+  pitSpeedLimit: 0,
+  sessionTimeLeftS: 0,
+  sessionDurationS: 0,
+  marshalZones: [],
+  weatherForecast: [],
   flagEvent: null,
   warning: null,
   currentSamples: [],
@@ -289,12 +313,24 @@ export function setWarning(warning: Warning | null) {
   setState({ warning });
 }
 
-export function ingestSession(track: number, sessionType: number, safetyCarStatus: number) {
-  if (sessionType !== state.sessionType) setState({ sessionType });
-  if (safetyCarStatus !== state.safetyCarStatus) setState({ safetyCarStatus });
-  if (track === state.track) return;
-  resetCurrentLap({ track });
-  getBestLap(track)
+export function ingestSession(session: SessionPacket) {
+  setState({
+    sessionType: session.sessionType,
+    safetyCarStatus: session.safetyCarStatus,
+    weather: session.weather,
+    trackTemperature: session.trackTemperature,
+    airTemperature: session.airTemperature,
+    totalLaps: session.totalLaps,
+    trackLength: session.trackLength,
+    pitSpeedLimit: session.pitSpeedLimit,
+    sessionTimeLeftS: session.sessionTimeLeftS,
+    sessionDurationS: session.sessionDurationS,
+    marshalZones: session.marshalZones,
+    weatherForecast: session.weatherForecast,
+  });
+  if (session.track === state.track) return;
+  resetCurrentLap({ track: session.track });
+  getBestLap(session.track)
     .then((bestLap) => setState({ bestLap }))
     .catch(() => setState({ bestLap: null }));
 }
