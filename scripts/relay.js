@@ -28,7 +28,7 @@ const FLUSH_INTERVAL_MS = 1000 / 20;
 
 // Keep in sync with src/telemetry/packets.ts's PacketId enum: only forward
 // what the app actually reads.
-const USED_PACKET_IDS = new Set([0, 1, 2, 3, 4, 6, 7, 8, 10]);
+const USED_PACKET_IDS = new Set([0, 1, 2, 3, 4, 6, 7, 8, 10, 13]);
 const EVENT_PACKET_ID = 3;
 
 const latestByType = new Map();

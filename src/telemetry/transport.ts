@@ -20,6 +20,7 @@ import {
   readHeader,
   readLapData,
   readMotionData,
+  readMotionExData,
   readParticipantsPacket,
   readSessionPacket,
 } from './packets';
@@ -31,6 +32,7 @@ import {
   ingestLap,
   ingestLapPositions,
   ingestMotion,
+  ingestMotionEx,
   ingestParticipants,
   ingestPlayerCarIndex,
   ingestSession,
@@ -187,6 +189,10 @@ function handlePacket(buf: Uint8Array) {
       break;
     case PacketId.CarDamage:
       if (player < CARS) ingestCarDamage(readCarDamageData(buf, player));
+      break;
+    case PacketId.MotionEx:
+      // No per-car array to index into — this packet only ever carries the player's own car.
+      ingestMotionEx(readMotionExData(buf));
       break;
     default:
       break;

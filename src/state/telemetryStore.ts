@@ -12,7 +12,9 @@ import type {
   LapData,
   LivePositionEntry,
   MotionData,
+  MotionExData,
   ParticipantData,
+  WheelValues,
 } from '../telemetry/packets';
 import { classifySector } from '../telemetry/sectors';
 import type { CompletedLap, LapSample, SectorCategory, SessionLapSummary } from '../telemetry/types';
@@ -80,6 +82,10 @@ export interface LiveState {
   finalClassification: FinalClassificationEntry[] | null;
   /** True for a few seconds right after car damage jumps (a crash/impact), then cleared automatically. */
   crashWarning: boolean;
+  /** True while enough wheels are off a recognized track surface (grass, gravel...); clears as soon as back on track. */
+  offTrackWarning: boolean;
+  /** True for a couple seconds right after a wheel locks up under braking, then cleared automatically. */
+  wheelLockupWarning: boolean;
 }
 
 const INITIAL_TELEMETRY: CarTelemetryData = {
@@ -97,6 +103,7 @@ const INITIAL_TELEMETRY: CarTelemetryData = {
   tyresInnerTemperature: [0, 0, 0, 0],
   engineTemperature: 0,
   tyresPressure: [0, 0, 0, 0],
+  surfaceType: [0, 0, 0, 0],
   suggestedGear: 0,
 };
 
@@ -120,6 +127,8 @@ const initialState: LiveState = {
   livePositions: null,
   finalClassification: null,
   crashWarning: false,
+  offTrackWarning: false,
+  wheelLockupWarning: false,
 };
 
 let state: LiveState = initialState;
@@ -157,6 +166,7 @@ function queueSaveLap(lap: CompletedLap): Promise<void> {
 
 let previousCarDamage: CarDamageData | null = null;
 let crashWarningTimer: ReturnType<typeof setTimeout> | null = null;
+let wheelLockupTimer: ReturnType<typeof setTimeout> | null = null;
 // Percentage points a single damage part has to jump by, in one Car Damage
 // reading, to count as a new impact rather than gradual wear.
 const CRASH_DAMAGE_THRESHOLD = 3;
@@ -173,6 +183,26 @@ function hasNewCrashDamage(previous: CarDamageData, next: CarDamageData): boolea
     [previous.engineDamage, next.engineDamage],
   ];
   return parts.some(([before, after]) => after - before >= CRASH_DAMAGE_THRESHOLD);
+}
+
+// Best guess at which surfaceType values are still "the track" (tarmac, kerbs, the
+// pit apron, cobblestone sections) vs. off it (grass, gravel, sand...) — the
+// f1-packets reference this project otherwise relies on has no enum for these
+// values, so this list comes from community F1 UDP documentation, not a source
+// this project has independently confirmed. Needs checking against the real game
+// (drive onto grass, see which value actually shows up) before trusting it.
+const ON_TRACK_SURFACE_TYPES = new Set([0, 1, 2, 9]); // Tarmac, Rumble strip, Concrete, Cobblestone
+// How many of the 4 wheels have to be off a recognized track surface before this
+// counts as "off track" rather than just clipping a kerb with one or two wheels.
+const OFF_TRACK_MIN_WHEELS = 2;
+// Wheel lockup: wheel_slip_ratio (Motion Ex) this negative while braking means
+// that wheel is turning much slower than the car's actual speed, i.e. locked.
+const WHEEL_LOCKUP_SLIP_THRESHOLD = -0.3;
+const WHEEL_LOCKUP_BRAKING_THRESHOLD = 0.05;
+const WHEEL_LOCKUP_BANNER_DURATION_MS = 2500;
+
+function countOffTrackWheels(surfaceType: WheelValues): number {
+  return surfaceType.filter((s) => !ON_TRACK_SURFACE_TYPES.has(s)).length;
 }
 
 function setState(partial: Partial<LiveState>) {
@@ -287,11 +317,21 @@ export function ingestEvent(event: EventPayload) {
 
 export function ingestTelemetry(data: CarTelemetryData) {
   latestTelemetry = data;
-  setState({ telemetry: data });
+  setState({ telemetry: data, offTrackWarning: countOffTrackWheels(data.surfaceType) >= OFF_TRACK_MIN_WHEELS });
 }
 
 export function ingestMotion(data: MotionData) {
   latestMotion = data;
+}
+
+export function ingestMotionEx(data: MotionExData) {
+  const locked =
+    latestTelemetry.brake > WHEEL_LOCKUP_BRAKING_THRESHOLD &&
+    data.wheelSlipRatio.some((ratio) => ratio <= WHEEL_LOCKUP_SLIP_THRESHOLD);
+  if (!locked) return;
+  if (wheelLockupTimer) clearTimeout(wheelLockupTimer);
+  setState({ wheelLockupWarning: true });
+  wheelLockupTimer = setTimeout(() => setState({ wheelLockupWarning: false }), WHEEL_LOCKUP_BANNER_DURATION_MS);
 }
 
 export function ingestCarStatus(data: CarStatusData) {
@@ -339,6 +379,8 @@ export function resetSessionIfChanged(uid: bigint) {
   previousCarDamage = null;
   if (crashWarningTimer) clearTimeout(crashWarningTimer);
   crashWarningTimer = null;
+  if (wheelLockupTimer) clearTimeout(wheelLockupTimer);
+  wheelLockupTimer = null;
   resetCurrentLap({
     lastLapTimeMs: 0,
     sessionLaps: [],
@@ -348,6 +390,8 @@ export function resetSessionIfChanged(uid: bigint) {
     livePositions: null,
     finalClassification: null,
     crashWarning: false,
+    offTrackWarning: false,
+    wheelLockupWarning: false,
   });
 }
 

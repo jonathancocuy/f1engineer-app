@@ -74,11 +74,21 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
           />
         )}
 
-        {(state.crashWarning || flagBanner) && (
+        {(state.crashWarning || state.offTrackWarning || state.wheelLockupWarning || flagBanner) && (
           <View style={styles.alertRow} pointerEvents="none">
             {state.crashWarning ? (
               <View style={[styles.flagPill, { backgroundColor: colors.brake }]}>
                 <Text style={styles.flagText}>{t('live.crashDetected')}</Text>
+              </View>
+            ) : null}
+            {state.wheelLockupWarning ? (
+              <View style={[styles.flagPill, { backgroundColor: colors.brake }]}>
+                <Text style={styles.flagText}>{t('live.wheelLockup')}</Text>
+              </View>
+            ) : null}
+            {state.offTrackWarning ? (
+              <View style={[styles.flagPill, { backgroundColor: colors.worsening }]}>
+                <Text style={styles.flagText}>{t('live.offTrack')}</Text>
               </View>
             ) : null}
             {flagBanner ? (
