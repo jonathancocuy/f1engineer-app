@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import * as Crypto from 'expo-crypto';
 import { getBestLap, saveLap } from '../db/laps';
+import { syncAll } from '../sync/lapSync';
 import { computeDeltaMs, computeWorseningSegments, type LiveSample } from '../telemetry/analysis';
 import { appendColoredPoint, buildColoredSegments, pointsToPath, type ColoredSegment } from '../telemetry/geometry';
 import type {
@@ -217,7 +218,9 @@ let flagEventTimer: ReturnType<typeof setTimeout> | null = null;
 // `withExclusiveTransactionAsync` calls concurrently, or one can fail.
 let saveQueue: Promise<void> = Promise.resolve();
 function queueSaveLap(lap: CompletedLap): Promise<void> {
-  const result = saveQueue.then(() => saveLap(lap));
+  const result = saveQueue.then(() => saveLap(lap)).then(() => {
+    syncAll().catch(() => {}); // fire-and-forget; no-ops without a session or network
+  });
   saveQueue = result.catch(() => {});
   return result;
 }
