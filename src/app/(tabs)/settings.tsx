@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { countDirtyLaps } from '../../db/laps';
 import { getLanguageOverride, setLanguageOverride, SUPPORTED_LANGUAGES, type SupportedLanguage } from '../../i18n';
@@ -11,6 +11,7 @@ import { syncAll } from '../../sync/lapSync';
 import { isRecording, recordedPacketCount, startRecording, stopRecording } from '../../telemetry/recorder';
 import { getRelayHost, setRelayHost } from '../../telemetry/transport';
 import { colors, fonts } from '../../theme/colors';
+import { floatingTabBarClearance } from '../../theme/layout';
 
 type LanguageOption = SupportedLanguage | 'auto';
 const OPTIONS: LanguageOption[] = ['auto', ...SUPPORTED_LANGUAGES];
@@ -128,7 +129,10 @@ export default function SettingsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingTop: insets.top, paddingBottom: floatingTabBarClearance(insets.bottom) }}
+    >
       <Text style={styles.largeTitle}>{t('nav.settings')}</Text>
 
       <Text style={styles.sectionLabel}>{t('settings.accountLabel')}</Text>
@@ -249,7 +253,7 @@ export default function SettingsScreen() {
       ) : (
         <Text style={styles.hint}>{t('settings.recording.hint')}</Text>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
