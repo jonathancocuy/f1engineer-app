@@ -50,7 +50,11 @@ Deno.serve(async (req: Request) => {
     body: JSON.stringify({
       model: MODEL,
       max_tokens: MAX_TOKENS,
-      system: `Sos un ingeniero de carreras de F1, analizando una vuelta específica que ya corrió el piloto. Respondé en el mismo idioma en el que te pregunten, corto y directo, como por radio durante una sesión de simulador. Esta es la vuelta:\n\n${body.lapSummary}`,
+      // Thinking is on by default on this model and counts toward max_tokens,
+      // which can silently leave zero tokens for the visible reply. Not needed
+      // for a short radio-style answer over an already-computed lap summary.
+      thinking: { type: 'disabled' },
+      system: `Eres un ingeniero de carreras de F1, analizando una vuelta específica que ya corrió el piloto. Responde en el mismo idioma en el que te pregunten, corto y directo, como por radio durante una sesión de simulador. Usa "tú", nunca "vos". Esta es la vuelta:\n\n${body.lapSummary}`,
       messages: [...history, { role: 'user', content: body.question }],
     }),
   });
