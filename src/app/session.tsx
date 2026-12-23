@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AskEngineerButton } from '../components/AskEngineerButton';
 import { TrackTrace } from '../components/TrackTrace';
 import { deleteLap, getLapTrace, listLapsBySession, type LapSummary } from '../db/laps';
 import { syncAll } from '../sync/lapSync';
@@ -58,6 +59,7 @@ export default function SessionScreen() {
       <FlatList
         data={laps ?? []}
         keyExtractor={(lap) => lap.id}
+        contentContainerStyle={sessionUid ? styles.listWithFloatingButton : undefined}
         ListHeaderComponent={
           track !== undefined && sessionType !== undefined
             ? () => (
@@ -83,12 +85,10 @@ export default function SessionScreen() {
         )}
       />
       {sessionUid ? (
-        <Pressable
-          style={({ pressed }) => [styles.engineerButton, pressed && styles.pressed]}
+        <AskEngineerButton
+          style={styles.engineerButton}
           onPress={() => router.push({ pathname: '/engineer', params: { sessionUid } })}
-        >
-          <Text style={styles.engineerButtonText}>{t('analysis.askEngineer')}</Text>
-        </Pressable>
+        />
       ) : null}
     </View>
   );
@@ -193,15 +193,14 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7,
   },
-  engineerButton: {
-    backgroundColor: colors.card,
-    padding: 16,
-    alignItems: 'center',
+  listWithFloatingButton: {
+    paddingBottom: 76,
   },
-  engineerButtonText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.throttle,
+  engineerButton: {
+    position: 'absolute',
+    bottom: 16,
+    left: 0,
+    right: 0,
   },
   rowText: {
     flex: 1,

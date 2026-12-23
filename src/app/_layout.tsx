@@ -74,7 +74,15 @@ export default function RootLayout() {
         <Stack.Screen name="environment" options={{ title: t('nav.environment') }} />
         <Stack.Screen name="race" options={{ title: t('nav.race') }} />
         <Stack.Screen name="setup" options={{ title: t('nav.setup') }} />
-        <Stack.Screen name="engineer" options={{ title: t('engineer.title') }} />
+        <Stack.Screen
+          name="engineer"
+          options={{
+            headerShown: false,
+            presentation: 'transparentModal',
+            animation: 'fade',
+            contentStyle: { backgroundColor: 'transparent' },
+          }}
+        />
       </Stack>
     </>
   );

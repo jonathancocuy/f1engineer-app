@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -15,6 +16,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { appendMessage, listMessages, type ChatMessage } from '../db/engineerChat';
 import { getBestLap, getBestSectors, listLapsBySession, listSessions, type LapSummary } from '../db/laps';
@@ -81,6 +83,15 @@ interface Playback {
 export default function EngineerScreen() {
   const { sessionUid: sessionUidParam, lapId } = useLocalSearchParams<{ sessionUid?: string; lapId?: string }>();
   const { t, i18n } = useTranslation();
+  const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  const panelWidth = Math.min(440, windowWidth * 0.88);
+  const [slideAnim] = useState(() => new Animated.Value(panelWidth));
+
+  useEffect(() => {
+    Animated.timing(slideAnim, { toValue: 0, duration: 260, useNativeDriver: true }).start();
+  }, [slideAnim]);
+
   const [hasSession, setHasSession] = useState<boolean | null>(null);
   // Which session this chat is about, resolved once at mount: the route param,
   // else the session currently live (even with zero laps saved yet), else (set
@@ -240,105 +251,201 @@ export default function EngineerScreen() {
     ExpoSpeechRecognitionModule.start({ lang: speechLang, interimResults: true });
   };
 
-  if (hasSession === false) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.empty}>{t('engineer.needsSession')}</Text>
-      </View>
-    );
-  }
+  const preselectedLap = lapId && laps ? laps.find((lap) => lap.id === lapId) : undefined;
+  const close = () => router.back();
 
-  if (hasSession === null || laps === null) {
+  const renderBody = () => {
+    if (hasSession === false) {
+      return (
+        <View style={styles.centeredBody}>
+          <Text style={styles.empty}>{t('engineer.needsSession')}</Text>
+        </View>
+      );
+    }
+    if (hasSession === null || laps === null) {
+      return (
+        <View style={styles.centeredBody}>
+          <ActivityIndicator color={colors.throttle} />
+        </View>
+      );
+    }
+    if (laps.length === 0) {
+      return (
+        <View style={styles.centeredBody}>
+          <Text style={styles.empty}>{t('engineer.noLaps')}</Text>
+        </View>
+      );
+    }
     return (
-      <View style={styles.container}>
-        <ActivityIndicator color={colors.throttle} />
-      </View>
+      <>
+        {preselectedLap ? (
+          <View style={styles.preselectedChip}>
+            <Text style={styles.preselectedChipText}>{t('history.lap', { number: preselectedLap.lapNumber })}</Text>
+          </View>
+        ) : null}
+        <FlatList
+          ref={listRef}
+          data={messages}
+          keyExtractor={(_, index) => String(index)}
+          contentContainerStyle={styles.messages}
+          ListEmptyComponent={<Text style={styles.empty}>{t('engineer.placeholder')}</Text>}
+          renderItem={({ item }) => (
+            <View style={[styles.bubbleRow, item.role === 'user' && styles.bubbleRowUser]}>
+              {item.role === 'assistant' ? (
+                <View style={styles.avatar}>
+                  <Ionicons name="radio" size={13} color={colors.background} />
+                </View>
+              ) : null}
+              <View style={[styles.bubble, item.role === 'user' ? styles.bubbleUser : styles.bubbleAssistant]}>
+                <Text style={[styles.bubbleText, item.role === 'user' && styles.bubbleTextUser]}>{item.content}</Text>
+              </View>
+            </View>
+          )}
+        />
+        {error ? <Text style={styles.errorText}>{t('engineer.error')}</Text> : null}
+        {micError ? (
+          <Text style={styles.errorText}>
+            {micError === 'not-allowed' ? t('engineer.micPermissionDenied') : t('engineer.micError')}
+          </Text>
+        ) : null}
+        {listening ? <Text style={styles.listeningText}>{t('engineer.listening')}</Text> : null}
+        <View style={styles.inputBar}>
+          <Pressable
+            style={({ pressed }) => [styles.micButton, listening && styles.micButtonActive, pressed && styles.pressed]}
+            onPress={toggleListening}
+            disabled={busy}
+          >
+            <Ionicons name={listening ? 'mic' : 'mic-outline'} size={19} color={listening ? colors.text : colors.textMuted} />
+          </Pressable>
+          <TextInput
+            style={styles.input}
+            value={input}
+            onChangeText={setInput}
+            placeholder={t('engineer.inputPlaceholder')}
+            placeholderTextColor={colors.textMuted}
+            multiline
+            editable={!busy}
+            onSubmitEditing={() => send()}
+          />
+          <Pressable
+            style={({ pressed }) => [
+              styles.sendButton,
+              (!input.trim() || busy) && styles.sendButtonDisabled,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => send()}
+            disabled={busy || !input.trim()}
+          >
+            {busy ? (
+              <ActivityIndicator color={colors.throttle} size="small" />
+            ) : (
+              <Ionicons name="arrow-up" size={18} color={input.trim() ? colors.background : colors.textMuted} />
+            )}
+          </Pressable>
+        </View>
+      </>
     );
-  }
-
-  if (laps.length === 0) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.empty}>{t('engineer.noLaps')}</Text>
-      </View>
-    );
-  }
-
-  const preselectedLap = lapId ? laps.find((lap) => lap.id === lapId) : undefined;
+  };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={80}
-    >
-      {preselectedLap ? (
-        <View style={styles.preselectedChip}>
-          <Text style={styles.preselectedChipText}>{t('history.lap', { number: preselectedLap.lapNumber })}</Text>
-        </View>
-      ) : null}
-      <FlatList
-        ref={listRef}
-        data={messages}
-        keyExtractor={(_, index) => String(index)}
-        contentContainerStyle={styles.messages}
-        ListEmptyComponent={<Text style={styles.empty}>{t('engineer.placeholder')}</Text>}
-        renderItem={({ item }) => (
-          <View style={[styles.bubble, item.role === 'user' ? styles.bubbleUser : styles.bubbleAssistant]}>
-            <Text style={styles.bubbleText}>{item.content}</Text>
-          </View>
-        )}
-      />
-      {error ? <Text style={styles.errorText}>{t('engineer.error')}</Text> : null}
-      {micError ? (
-        <Text style={styles.errorText}>
-          {micError === 'not-allowed' ? t('engineer.micPermissionDenied') : t('engineer.micError')}
-        </Text>
-      ) : null}
-      {listening ? <Text style={styles.listeningText}>{t('engineer.listening')}</Text> : null}
-      <View style={styles.inputRow}>
-        <Pressable
-          style={({ pressed }) => [styles.micButton, listening && styles.micButtonActive, pressed && styles.pressed]}
-          onPress={toggleListening}
-          disabled={busy}
+    <View style={styles.overlay}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} />
+      <Animated.View style={[styles.panel, { width: panelWidth, transform: [{ translateX: slideAnim }] }]}>
+        <KeyboardAvoidingView
+          style={styles.panelInner}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={80}
         >
-          <Ionicons name={listening ? 'mic' : 'mic-outline'} size={22} color={colors.text} />
-        </Pressable>
-        <TextInput
-          style={styles.input}
-          value={input}
-          onChangeText={setInput}
-          placeholder={t('engineer.inputPlaceholder')}
-          placeholderTextColor={colors.textMuted}
-          multiline
-          editable={!busy}
-          onSubmitEditing={() => send()}
-        />
-        <Pressable style={({ pressed }) => [styles.sendButton, pressed && styles.pressed]} onPress={() => send()} disabled={busy}>
-          {busy ? <ActivityIndicator color={colors.text} /> : <Text style={styles.sendButtonText}>{t('engineer.send')}</Text>}
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+          <View style={styles.header}>
+            <View style={styles.headerLeft}>
+              <View style={styles.headerIcon}>
+                <Ionicons name="radio" size={15} color={colors.background} />
+              </View>
+              <Text style={styles.headerTitle}>{t('engineer.title')}</Text>
+            </View>
+            <Pressable style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]} onPress={close} hitSlop={8}>
+              <Ionicons name="close" size={20} color={colors.textMuted} />
+            </Pressable>
+          </View>
+          {renderBody()}
+        </KeyboardAvoidingView>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  overlay: {
     flex: 1,
+    flexDirection: 'row-reverse',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  panel: {
+    height: '100%',
     backgroundColor: colors.background,
+    borderTopLeftRadius: 24,
+    borderBottomLeftRadius: 24,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: -6, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 20,
+    elevation: 16,
+  },
+  panelInner: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(238, 241, 246, 0.07)',
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.throttle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontFamily: fonts.heading,
+    fontSize: 18,
+    color: colors.text,
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centeredBody: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
   },
   empty: {
-    flex: 1,
     textAlign: 'center',
-    textAlignVertical: 'center',
     color: colors.textMuted,
     fontFamily: fonts.body,
     fontSize: 15,
-    padding: 24,
   },
   preselectedChip: {
     alignSelf: 'flex-start',
-    backgroundColor: colors.card,
+    backgroundColor: 'rgba(52, 209, 122, 0.12)',
     borderRadius: 12,
     marginHorizontal: 16,
     marginTop: 12,
@@ -348,30 +455,52 @@ const styles = StyleSheet.create({
   preselectedChipText: {
     fontFamily: fonts.bodyMedium,
     fontSize: 13,
-    color: colors.textMuted,
+    color: colors.throttle,
   },
   messages: {
     padding: 16,
-    gap: 8,
+    gap: 12,
     flexGrow: 1,
   },
-  bubble: {
-    maxWidth: '85%',
+  bubbleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  bubbleRowUser: {
+    justifyContent: 'flex-end',
+  },
+  avatar: {
+    width: 24,
+    height: 24,
     borderRadius: 12,
-    padding: 12,
+    backgroundColor: colors.throttle,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  bubble: {
+    maxWidth: '78%',
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   bubbleUser: {
-    alignSelf: 'flex-end',
     backgroundColor: colors.throttle,
+    borderBottomRightRadius: 4,
   },
   bubbleAssistant: {
-    alignSelf: 'flex-start',
     backgroundColor: colors.card,
+    borderBottomLeftRadius: 4,
   },
   bubbleText: {
     fontFamily: fonts.body,
     fontSize: 15,
+    lineHeight: 21,
     color: colors.text,
+  },
+  bubbleTextUser: {
+    color: colors.background,
   },
   errorText: {
     fontFamily: fonts.body,
@@ -387,18 +516,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 8,
   },
-  inputRow: {
+  inputBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 8,
-    padding: 16,
-    paddingTop: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(238, 241, 246, 0.07)',
   },
   micButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.card,
-    borderRadius: 12,
-    width: 44,
-    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -408,24 +539,24 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     backgroundColor: colors.card,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     fontFamily: fonts.body,
     fontSize: 15,
     color: colors.text,
     maxHeight: 120,
   },
   sendButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.throttle,
-    borderRadius: 12,
-    paddingHorizontal: 16,
+    alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 44,
   },
-  sendButtonText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.text,
+  sendButtonDisabled: {
+    backgroundColor: colors.card,
   },
   pressed: {
     opacity: 0.6,
