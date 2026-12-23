@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TrackTrace } from '../../components/TrackTrace';
 import { getTrackTrace, listTracks, type TrackSummary } from '../../db/laps';
 import type { Point2D } from '../../telemetry/geometry';
-import { getTrackName } from '../../telemetry/tracks';
+import { getTrackFlag, getTrackName } from '../../telemetry/tracks';
 import { colors, fonts } from '../../theme/colors';
 import { floatingTabBarClearance } from '../../theme/layout';
 
@@ -61,11 +61,14 @@ function TrackCard({ track, onPress }: { track: TrackSummary; onPress: () => voi
     };
   }, [track.track]);
 
+  const flag = getTrackFlag(track.track);
+
   return (
     <Pressable style={({ pressed }) => [styles.card, pressed && styles.pressed]} onPress={onPress}>
-      <View style={styles.traceBox}>{trace ? <TrackTrace points={trace} size={64} /> : null}</View>
+      <View style={styles.traceBox}>{trace ? <TrackTrace points={trace} size={84} /> : null}</View>
       <View style={styles.cardText}>
         <Text style={styles.cardTitle} numberOfLines={1}>
+          {flag ? `${flag} ` : ''}
           {getTrackName(t, track.track)}
         </Text>
         <Text style={styles.cardSubtitle}>
@@ -73,7 +76,7 @@ function TrackCard({ track, onPress }: { track: TrackSummary; onPress: () => voi
         </Text>
         <Text style={styles.cardDate}>{new Date(track.date).toLocaleDateString()}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+      <Ionicons name="chevron-forward" size={22} color={colors.textMuted} />
     </Pressable>
   );
 }
@@ -101,12 +104,12 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 18,
     backgroundColor: colors.card,
-    borderRadius: 20,
+    borderRadius: 24,
     marginHorizontal: 16,
-    marginTop: 10,
-    padding: 16,
+    marginTop: 12,
+    padding: 20,
     borderWidth: 1,
     borderColor: 'rgba(238, 241, 246, 0.06)',
   },
@@ -114,9 +117,9 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   traceBox: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 96,
+    height: 96,
+    borderRadius: 48,
     backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
@@ -126,7 +129,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: fonts.heading,
-    fontSize: 22,
+    fontSize: 26,
     color: colors.text,
   },
   cardSubtitle: {

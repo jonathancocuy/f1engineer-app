@@ -5,10 +5,8 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AskEngineerButton } from '../components/AskEngineerButton';
-import { TrackTrace } from '../components/TrackTrace';
-import { deleteLap, getLapTrace, listLapsBySession, type LapSummary } from '../db/laps';
+import { deleteLap, listLapsBySession, type LapSummary } from '../db/laps';
 import { syncAll } from '../sync/lapSync';
-import type { Point2D } from '../telemetry/geometry';
 import { formatLapTime, formatSectorTime } from '../telemetry/format';
 import { classifySectorHistory } from '../telemetry/sectors';
 import { getSessionCategoryLabel } from '../telemetry/sessionType';
@@ -109,43 +107,30 @@ function LapRow({
   onPress: () => void;
   onLongPress: () => void;
 }) {
-  const [trace, setTrace] = useState<Point2D[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getLapTrace(lap.id).then((points) => {
-      if (!cancelled) setTrace(points);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [lap.id]);
-
   return (
-    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress} onLongPress={onLongPress}>
-      <View style={styles.rowText}>
+    <Pressable style={({ pressed }) => [styles.card, pressed && styles.pressed]} onPress={onPress} onLongPress={onLongPress}>
+      <View style={styles.cardHeader}>
         <Text style={styles.rowTitle}>{t('history.lap', { number: lap.lapNumber || index + 1 })}</Text>
-        <Text style={styles.rowSubtitle}>{new Date(lap.date).toLocaleString()}</Text>
-        {lap.sectorsMs && categories ? (
-          <View style={styles.sectorsRow}>
-            {lap.sectorsMs.map((sectorMs, i) => (
-              <Text key={i} style={[styles.sectorTime, { color: SECTOR_COLOR[categories[i]] }]}>
-                {formatSectorTime(sectorMs)}
-              </Text>
-            ))}
-          </View>
-        ) : null}
+        <View style={styles.rowTrailing}>
+          <Text style={styles.rowTime}>{formatLapTime(lap.timeMs)}</Text>
+          {!lap.valid ? (
+            <View style={styles.invalidBadge}>
+              <Ionicons name="alert-circle" size={12} color={colors.brake} />
+              <Text style={styles.invalidText}>{t('history.invalid')}</Text>
+            </View>
+          ) : null}
+        </View>
       </View>
-      {trace ? <TrackTrace points={trace} size={40} /> : null}
-      <View style={styles.rowTrailing}>
-        <Text style={styles.rowTime}>{formatLapTime(lap.timeMs)}</Text>
-        {!lap.valid ? (
-          <View style={styles.invalidBadge}>
-            <Ionicons name="alert-circle" size={12} color={colors.brake} />
-            <Text style={styles.invalidText}>{t('history.invalid')}</Text>
-          </View>
-        ) : null}
-      </View>
+      {lap.sectorsMs && categories ? (
+        <View style={styles.sectorsRow}>
+          {lap.sectorsMs.map((sectorMs, i) => (
+            <View key={i} style={styles.sectorBlock}>
+              <Text style={styles.sectorLabel}>{`S${i + 1}`}</Text>
+              <Text style={[styles.sectorTime, { color: SECTOR_COLOR[categories[i]] }]}>{formatSectorTime(sectorMs)}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -178,17 +163,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 40,
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  card: {
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 20,
     marginHorizontal: 16,
-    marginTop: 8,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    marginTop: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
   },
   pressed: {
     opacity: 0.7,
@@ -201,28 +184,33 @@ const styles = StyleSheet.create({
     bottom: 16,
     right: 16,
   },
-  rowText: {
-    flex: 1,
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   rowTitle: {
     fontFamily: fonts.bodyMedium,
-    fontSize: 16,
+    fontSize: 18,
     color: colors.text,
-  },
-  rowSubtitle: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
   },
   sectorsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
+    marginTop: 14,
+  },
+  sectorBlock: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  sectorLabel: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.textMuted,
   },
   sectorTime: {
     fontFamily: fonts.numeric,
-    fontSize: 12,
+    fontSize: 20,
+    marginTop: 2,
     fontVariant: ['tabular-nums'],
   },
   rowTrailing: {
@@ -231,7 +219,7 @@ const styles = StyleSheet.create({
   },
   rowTime: {
     fontFamily: fonts.numeric,
-    fontSize: 17,
+    fontSize: 20,
     color: colors.text,
     fontVariant: ['tabular-nums'],
   },

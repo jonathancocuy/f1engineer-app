@@ -1,12 +1,24 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { listSessionsByTrack, type SessionSummary } from '../db/laps';
-import { formatDuration } from '../telemetry/format';
-import { getSessionCategoryLabel } from '../telemetry/sessionType';
+import { formatDuration, formatLongDateTime } from '../telemetry/format';
+import { getSessionCategory, getSessionCategoryIcon, getSessionCategoryLabel } from '../telemetry/sessionType';
 import { getTrackName } from '../telemetry/tracks';
 import { colors, fonts } from '../theme/colors';
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+const SESSION_ICON_COLOR: Record<string, string> = {
+  practice: colors.cold,
+  qualifying: colors.bestLap,
+  sprint: colors.worsening,
+  race: colors.brake,
+  timeTrial: colors.throttle,
+  unknown: colors.textMuted,
+};
 
 export default function TrackSessionsScreen() {
   const { track } = useLocalSearchParams<{ track: string }>();
@@ -56,16 +68,23 @@ export default function TrackSessionsScreen() {
 }
 
 function SessionRow({ session, onPress }: { session: SessionSummary; onPress: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const category = getSessionCategory(session.sessionType);
+  const iconColor = SESSION_ICON_COLOR[category] ?? colors.textMuted;
+
   return (
     <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress}>
+      <View style={[styles.iconBadge, { backgroundColor: iconColor }]}>
+        <Ionicons name={getSessionCategoryIcon(session.sessionType) as IconName} size={20} color={colors.background} />
+      </View>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle}>{getSessionCategoryLabel(t, session.sessionType)}</Text>
         <Text style={styles.rowSubtitle}>
           {t('history.lapsCount', { count: session.lapCount })} · {formatDuration(session.durationMs / 1000)}
         </Text>
+        <Text style={styles.rowDate}>{formatLongDateTime(session.date, i18n.language)}</Text>
       </View>
-      <Text style={styles.rowDate}>{new Date(session.date).toLocaleString()}</Text>
+      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
     </Pressable>
   );
 }
@@ -101,35 +120,44 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 18,
     marginHorizontal: 16,
-    marginTop: 8,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    marginTop: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
   },
   pressed: {
     opacity: 0.7,
+  },
+  iconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   rowText: {
     flex: 1,
   },
   rowTitle: {
     fontFamily: fonts.bodyMedium,
-    fontSize: 16,
+    fontSize: 17,
     color: colors.text,
   },
   rowSubtitle: {
     fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: 3,
   },
   rowDate: {
     fontFamily: fonts.body,
     fontSize: 12,
     color: colors.textMuted,
+    marginTop: 4,
   },
 });

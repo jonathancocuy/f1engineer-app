@@ -31,6 +31,17 @@ export function formatDuration(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+const DATE_TIME_LOCALE: Record<string, string> = { es: 'es-ES', en: 'en-US' };
+
+/** Formats an ISO date as a long weekday/day/month/year plus 24h time without seconds (e.g. "martes, 2 de enero de 2026, 21:23"). */
+export function formatLongDateTime(iso: string, language: string): string {
+  const locale = DATE_TIME_LOCALE[language] ?? DATE_TIME_LOCALE.en;
+  const date = new Date(iso);
+  const datePart = date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const timePart = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${datePart}, ${timePart}`;
+}
+
 /** Formats a gear number as the game does: "R" for reverse, "N" for neutral, otherwise the digit. */
 export function formatGear(gear: number): string {
   if (gear === 0) return 'N';

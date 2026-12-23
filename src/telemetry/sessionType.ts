@@ -23,3 +23,17 @@ export function getSessionCategory(sessionType: number): SessionCategory {
 export function getSessionCategoryLabel(t: TFunction, sessionType: number): string {
   return t(`live.sessionType.${getSessionCategory(sessionType)}`);
 }
+
+const SESSION_CATEGORY_ICON: Record<SessionCategory, string> = {
+  practice: 'build-outline',
+  qualifying: 'stopwatch-outline',
+  sprint: 'flash-outline',
+  race: 'flag-outline',
+  timeTrial: 'speedometer-outline',
+  unknown: 'help-circle-outline',
+};
+
+/** An Ionicons name fitting the session's category (practice/qualifying/sprint/race/time trial). */
+export function getSessionCategoryIcon(sessionType: number): string {
+  return SESSION_CATEGORY_ICON[getSessionCategory(sessionType)];
+}

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { countDirtyLaps } from '../../db/laps';
 import { getLanguageOverride, setLanguageOverride, SUPPORTED_LANGUAGES, type SupportedLanguage } from '../../i18n';
@@ -39,7 +39,8 @@ export default function SettingsScreen() {
   const [savedInfo, setSavedInfo] = useState<{ name: string; count: number } | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [relayHost, setRelayHostInput] = useState('');
-  const [relaySaved, setRelaySaved] = useState(false);
+  const [savedRelayHost, setSavedRelayHost] = useState('');
+  const [relayEditing, setRelayEditing] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -54,8 +55,13 @@ export default function SettingsScreen() {
   }, []);
 
   useEffect(() => {
-    getRelayHost().then((host) => setRelayHostInput(host ?? ''));
+    getRelayHost().then((host) => {
+      setRelayHostInput(host ?? '');
+      setSavedRelayHost(host ?? '');
+    });
   }, []);
+
+  const relayDirty = relayHost !== savedRelayHost;
 
   const refreshDirtyCount = () => {
     countDirtyLaps().then(setDirtyCount);
@@ -109,8 +115,9 @@ export default function SettingsScreen() {
   const saveRelayHost = async () => {
     const trimmed = relayHost.trim();
     await setRelayHost(trimmed || null);
-    setRelaySaved(true);
-    setTimeout(() => setRelaySaved(false), 2000);
+    setSavedRelayHost(trimmed);
+    setRelayHostInput(trimmed);
+    setRelayEditing(false);
   };
 
   const signIn = async () => {
@@ -152,12 +159,12 @@ export default function SettingsScreen() {
       <SectionHeader icon="person" color={colors.throttle} label={t('settings.accountLabel')} />
       {session ? (
         <View style={styles.group}>
-          <View style={[styles.row, styles.divider]}>
+          <View style={styles.row}>
             <Text style={styles.rowTitle}>{session.user.email}</Text>
+            <Pressable onPress={signOut} hitSlop={8}>
+              <Ionicons name="log-out-outline" size={20} color={colors.deltaLosing} />
+            </Pressable>
           </View>
-          <Pressable onPress={signOut} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-            <Text style={styles.destructiveText}>{t('settings.account.signOut')}</Text>
-          </Pressable>
         </View>
       ) : (
         <View style={styles.group}>
@@ -174,7 +181,7 @@ export default function SettingsScreen() {
               returnKeyType="next"
             />
           </View>
-          <View style={[styles.row, styles.divider]}>
+          <View style={styles.row}>
             <TextInput
               style={styles.fieldInput}
               value={password}
@@ -187,10 +194,14 @@ export default function SettingsScreen() {
               returnKeyType="done"
               onSubmitEditing={signIn}
             />
+            <Pressable onPress={signIn} disabled={authBusy || !email.trim() || !password} hitSlop={8}>
+              {authBusy ? (
+                <ActivityIndicator color={colors.throttle} size="small" />
+              ) : (
+                <Ionicons name="arrow-forward-circle" size={24} color={email.trim() && password ? colors.throttle : colors.textMuted} />
+              )}
+            </Pressable>
           </View>
-          <Pressable onPress={signIn} style={({ pressed }) => [styles.row, pressed && styles.pressed]} disabled={authBusy}>
-            <Text style={styles.primaryText}>{t('settings.account.signIn')}</Text>
-          </Pressable>
         </View>
       )}
       {authError ? <Text style={styles.hint}>{t('settings.account.signInError')}</Text> : null}
@@ -199,13 +210,18 @@ export default function SettingsScreen() {
         <>
           <SectionHeader icon="cloud-done" color={colors.cold} label={t('settings.syncLabel')} />
           <View style={styles.group}>
-            <View style={[styles.row, styles.divider]}>
+            <View style={styles.row}>
               <Text style={styles.rowTitle}>{t('settings.sync.pending', { count: dirtyCount })}</Text>
+              <Pressable onPress={syncNow} disabled={syncBusy} hitSlop={8}>
+                {syncBusy ? (
+                  <ActivityIndicator color={colors.throttle} size="small" />
+                ) : syncDone ? (
+                  <Ionicons name="checkmark-circle" size={22} color={colors.throttle} />
+                ) : (
+                  <Ionicons name="sync" size={20} color={colors.throttle} />
+                )}
+              </Pressable>
             </View>
-            <Pressable onPress={syncNow} style={({ pressed }) => [styles.row, pressed && styles.pressed]} disabled={syncBusy}>
-              <Text style={styles.primaryText}>{t('settings.sync.now')}</Text>
-              {syncDone ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
-            </Pressable>
           </View>
         </>
       ) : null}
@@ -247,24 +263,33 @@ export default function SettingsScreen() {
 
       <SectionHeader icon="wifi" color={colors.worsening} label={t('settings.relayLabel')} />
       <View style={styles.group}>
-        <View style={[styles.row, styles.divider]}>
+        <View style={styles.row}>
           <TextInput
             style={styles.fieldInput}
             value={relayHost}
             onChangeText={setRelayHostInput}
+            editable={relayEditing}
             placeholder={t('settings.relay.placeholder')}
             placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="numbers-and-punctuation"
             returnKeyType="done"
-            onSubmitEditing={saveRelayHost}
+            onSubmitEditing={relayDirty ? saveRelayHost : undefined}
+            onBlur={() => {
+              if (!relayDirty) setRelayEditing(false);
+            }}
           />
+          {relayDirty ? (
+            <Pressable onPress={saveRelayHost} hitSlop={8}>
+              <Ionicons name="checkmark-circle" size={22} color={colors.throttle} />
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => setRelayEditing(true)} hitSlop={8}>
+              <Ionicons name="pencil" size={18} color={colors.textMuted} />
+            </Pressable>
+          )}
         </View>
-        <Pressable onPress={saveRelayHost} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-          <Text style={styles.primaryText}>{t('settings.relay.save')}</Text>
-          {relaySaved ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
-        </Pressable>
       </View>
       <Text style={styles.hint}>{t('settings.relay.hint')}</Text>
 
