@@ -32,13 +32,13 @@ export function EnvironmentPanel({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingTop: extraTopPadding, paddingBottom: 32 + extraBottomPadding }}>
-      <StatSection title={t('environment.sectionCurrent')}>
+      <StatSection title={t('environment.sectionCurrent')} icon="partly-sunny-outline" accentColor={colors.worsening}>
         <StatRow label={t('environment.weatherLabel')} value={weatherLabel(t, state.weather)} />
         <StatRow label={t('environment.trackTemperature')} value={`${state.trackTemperature} °C`} />
         <StatRow label={t('environment.airTemperature')} value={`${state.airTemperature} °C`} last />
       </StatSection>
 
-      <StatSection title={t('environment.sectionForecast')}>
+      <StatSection title={t('environment.sectionForecast')} icon="cloud-outline" accentColor={colors.cold}>
         {state.weatherForecast.length === 0 ? (
           <View style={styles.forecastEmptyRow}>
             <Text style={styles.forecastEmptyText}>{t('environment.noForecast')}</Text>

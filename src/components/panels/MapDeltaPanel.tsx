@@ -157,9 +157,11 @@ const styles = StyleSheet.create({
   // of the map and hiding part of it.
   mapBox: {
     flex: 1,
-    borderRadius: 20,
+    borderRadius: 24,
     overflow: 'hidden',
-    backgroundColor: colors.background,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.08)',
   },
   waiting: {
     flex: 1,

@@ -1,3 +1,5 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLiveSnapshot } from '../../state/telemetryStore';
@@ -5,13 +7,21 @@ import { formatGear } from '../../telemetry/format';
 import { engineTempColor, rpmBarColor } from '../../telemetry/status';
 import { colors, fonts } from '../../theme/colors';
 
+type IoniconName = ComponentProps<typeof Ionicons>['name'];
+
 const MAX_RPM = 13000; // typical F1 engine rev limit, just for the bar's scale
 
-function Bar({ fraction, color }: { fraction: number; color: string }) {
+function Bar({ icon, label, fraction, color }: { icon: IoniconName; label: string; fraction: number; color: string }) {
   const pct = `${Math.max(0, Math.min(1, fraction)) * 100}%` as const;
   return (
-    <View style={styles.barTrack}>
-      <View style={[styles.barFill, { width: pct, backgroundColor: color }]} />
+    <View style={styles.section}>
+      <View style={styles.barLabelRow}>
+        <Ionicons name={icon} size={15} color={color} />
+        <Text style={styles.label}>{label}</Text>
+      </View>
+      <View style={styles.barTrack}>
+        <View style={[styles.barFill, { width: pct, backgroundColor: color }]} />
+      </View>
     </View>
   );
 }
@@ -42,38 +52,39 @@ export function TelemetryPanel({
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingTop: 24 + extraTopPadding, paddingBottom: 24 + extraBottomPadding }]}
     >
-      <View style={styles.speedRow}>
-        <Text style={styles.speedValue}>{Math.round(speed)}</Text>
-        <Text style={styles.speedUnit}>{t('telemetry.kph')}</Text>
-      </View>
-      <View style={styles.gearRow}>
-        <Text style={styles.gear}>{formatGear(gear)}</Text>
-        <View style={styles.drsBadge}>
-          <Text style={styles.drsLabel}>{t('telemetry.drs')}</Text>
-          <Text style={[styles.drsValue, { color: drs ? colors.deltaGaining : colors.textMuted }]}>
-            {t(drs ? 'telemetry.drsActive' : 'telemetry.drsInactive')}
-          </Text>
+      <View style={styles.heroCard}>
+        <View style={styles.speedRow}>
+          <Text style={styles.speedValue}>{Math.round(speed)}</Text>
+          <Text style={styles.speedUnit}>{t('telemetry.kph')}</Text>
+        </View>
+        <View style={styles.gearRow}>
+          <View style={styles.gearBadge}>
+            <Text style={styles.gear}>{formatGear(gear)}</Text>
+          </View>
+          <View style={[styles.drsBadge, drs ? styles.drsBadgeActive : null]}>
+            <Ionicons name="flash" size={13} color={drs ? '#fff' : colors.textMuted} />
+            <Text style={[styles.drsValue, { color: drs ? '#fff' : colors.textMuted }]}>
+              {t(drs ? 'telemetry.drsActive' : 'telemetry.drsInactive')}
+            </Text>
+          </View>
         </View>
       </View>
 
+      <Bar icon="speedometer-outline" label={t('telemetry.rpm')} fraction={rpmFraction} color={rpmBarColor(rpmFraction)} />
+      <Bar
+        icon="flash-outline"
+        label={t('telemetry.revLights')}
+        fraction={revLightsPercent / 100}
+        color={rpmBarColor(revLightsPercent / 100)}
+      />
+      <Bar icon="chevron-up-outline" label={t('telemetry.throttle')} fraction={throttle} color={colors.throttle} />
+      <Bar icon="hand-left-outline" label={t('telemetry.brake')} fraction={brake} color={colors.brake} />
+
       <View style={styles.section}>
-        <Text style={styles.label}>{t('telemetry.rpm')}</Text>
-        <Bar fraction={rpmFraction} color={rpmBarColor(rpmFraction)} />
-      </View>
-      <View style={styles.section}>
-        <Text style={styles.label}>{t('telemetry.revLights')}</Text>
-        <Bar fraction={revLightsPercent / 100} color={rpmBarColor(revLightsPercent / 100)} />
-      </View>
-      <View style={styles.section}>
-        <Text style={styles.label}>{t('telemetry.throttle')}</Text>
-        <Bar fraction={throttle} color={colors.throttle} />
-      </View>
-      <View style={styles.section}>
-        <Text style={styles.label}>{t('telemetry.brake')}</Text>
-        <Bar fraction={brake} color={colors.brake} />
-      </View>
-      <View style={styles.section}>
-        <Text style={styles.label}>{t('car.engineTemperature')}</Text>
+        <View style={styles.barLabelRow}>
+          <Ionicons name="flame-outline" size={15} color={engineTempColor(engineTemperature)} />
+          <Text style={styles.label}>{t('car.engineTemperature')}</Text>
+        </View>
         <Text style={[styles.tempValue, { color: engineTempColor(engineTemperature) }]}>{engineTemperature}°C</Text>
       </View>
     </ScrollView>
@@ -88,15 +99,22 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 24,
   },
+  heroCard: {
+    backgroundColor: colors.card,
+    borderRadius: 24,
+    paddingVertical: 24,
+    marginBottom: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
+  },
   speedRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'center',
-    marginTop: 24,
   },
   speedValue: {
     fontFamily: fonts.numeric,
-    fontSize: 84,
+    fontSize: 88,
     color: colors.text,
     fontVariant: ['tabular-nums'],
   },
@@ -110,37 +128,52 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 20,
-    marginBottom: 32,
+    gap: 16,
+    marginTop: 16,
+  },
+  gearBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   gear: {
     fontFamily: fonts.numeric,
-    fontSize: 40,
-    color: colors.textMuted,
+    fontSize: 32,
+    color: colors.text,
     textAlign: 'center',
   },
   drsBadge: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: colors.background,
   },
-  drsLabel: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
+  drsBadgeActive: {
+    backgroundColor: colors.throttle,
   },
   drsValue: {
     fontFamily: fonts.bodyMedium,
-    fontSize: 18,
-    marginTop: 2,
+    fontSize: 15,
   },
   section: {
     marginBottom: 24,
+  },
+  barLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
   },
   label: {
     fontFamily: fonts.body,
     fontSize: 16,
     color: colors.textMuted,
-    marginBottom: 8,
     textTransform: 'uppercase',
   },
   barTrack: {
