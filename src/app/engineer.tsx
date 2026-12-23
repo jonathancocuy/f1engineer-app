@@ -1,4 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
+import * as Speech from 'expo-speech';
+import {
+  ExpoSpeechRecognitionModule,
+  useSpeechRecognitionEvent,
+} from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -20,11 +26,16 @@ import { colors, fonts } from '../theme/colors';
 
 const MAX_HISTORY_MESSAGES = 6;
 
+// Speech recognition/synthesis want a BCP-47 tag; the app's own language
+// setting is just "es"/"en". These are the most broadly supported locale per
+// language on Android's speech services, not necessarily the user's country.
+const SPEECH_LANG: Record<string, string> = { es: 'es-ES', en: 'en-US' };
+
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
 export default function EngineerScreen() {
   const { lapId } = useLocalSearchParams<{ lapId?: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [hasSession, setHasSession] = useState<boolean | null>(null);
   const [lap, setLap] = useState<CompletedLap | null>(null);
   const [bestLap, setBestLap] = useState<CompletedLap | null>(null);
@@ -33,7 +44,10 @@ export default function EngineerScreen() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [micError, setMicError] = useState<'not-allowed' | 'other' | null>(null);
   const listRef = useRef<FlatList>(null);
+  const speechLang = SPEECH_LANG[i18n.language] ?? SPEECH_LANG.en;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setHasSession(data.session !== null));
@@ -50,8 +64,17 @@ export default function EngineerScreen() {
     getBestSectors(lap.track).then(setBestSectors);
   }, [lap]);
 
-  const send = async () => {
-    const question = input.trim();
+  // Stop whatever is in flight (listening or speaking) once the screen is left,
+  // so neither keeps running against a chat the user can no longer see.
+  useEffect(() => {
+    return () => {
+      ExpoSpeechRecognitionModule.abort();
+      Speech.stop();
+    };
+  }, []);
+
+  const send = async (questionOverride?: string) => {
+    const question = (questionOverride ?? input).trim();
     if (!question || !lap || busy) return;
     const history = messages.slice(-MAX_HISTORY_MESSAGES);
     const nextMessages: ChatMessage[] = [...messages, { role: 'user', content: question }];
@@ -72,6 +95,36 @@ export default function EngineerScreen() {
     }
     setMessages([...nextMessages, { role: 'assistant', content: data.reply }]);
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+    Speech.speak(data.reply, { language: speechLang });
+  };
+
+  useSpeechRecognitionEvent('result', (event) => {
+    const transcript = event.results[0]?.transcript ?? '';
+    setInput(transcript);
+    if (event.isFinal && transcript.trim()) {
+      send(transcript);
+    }
+  });
+  useSpeechRecognitionEvent('end', () => setListening(false));
+  useSpeechRecognitionEvent('error', (event) => {
+    setListening(false);
+    setMicError(event.error === 'not-allowed' || event.error === 'service-not-allowed' ? 'not-allowed' : 'other');
+  });
+
+  const toggleListening = async () => {
+    if (listening) {
+      ExpoSpeechRecognitionModule.stop();
+      return;
+    }
+    setMicError(null);
+    Speech.stop(); // don't let the engineer's own voice bleed into the mic
+    const { granted } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    if (!granted) {
+      setMicError('not-allowed');
+      return;
+    }
+    setListening(true);
+    ExpoSpeechRecognitionModule.start({ lang: speechLang, interimResults: true });
   };
 
   if (hasSession === false) {
@@ -109,7 +162,20 @@ export default function EngineerScreen() {
         )}
       />
       {error ? <Text style={styles.errorText}>{t('engineer.error')}</Text> : null}
+      {micError ? (
+        <Text style={styles.errorText}>
+          {micError === 'not-allowed' ? t('engineer.micPermissionDenied') : t('engineer.micError')}
+        </Text>
+      ) : null}
+      {listening ? <Text style={styles.listeningText}>{t('engineer.listening')}</Text> : null}
       <View style={styles.inputRow}>
+        <Pressable
+          style={({ pressed }) => [styles.micButton, listening && styles.micButtonActive, pressed && styles.pressed]}
+          onPress={toggleListening}
+          disabled={busy}
+        >
+          <Ionicons name={listening ? 'mic' : 'mic-outline'} size={22} color={colors.text} />
+        </Pressable>
         <TextInput
           style={styles.input}
           value={input}
@@ -118,9 +184,9 @@ export default function EngineerScreen() {
           placeholderTextColor={colors.textMuted}
           multiline
           editable={!busy}
-          onSubmitEditing={send}
+          onSubmitEditing={() => send()}
         />
-        <Pressable style={({ pressed }) => [styles.sendButton, pressed && styles.pressed]} onPress={send} disabled={busy}>
+        <Pressable style={({ pressed }) => [styles.sendButton, pressed && styles.pressed]} onPress={() => send()} disabled={busy}>
           {busy ? <ActivityIndicator color={colors.text} /> : <Text style={styles.sendButtonText}>{t('engineer.send')}</Text>}
         </Pressable>
       </View>
@@ -172,12 +238,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 8,
   },
+  listeningText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.brake,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+  },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 8,
     padding: 16,
     paddingTop: 0,
+  },
+  micButton: {
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micButtonActive: {
+    backgroundColor: colors.brake,
   },
   input: {
     flex: 1,

@@ -27,7 +27,14 @@
       "expo-sqlite",
       "expo-localization",
       "expo-font",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Permite que F1 Ingeniero use el micrófono para preguntarle al ingeniero por voz.",
+          "speechRecognitionPermission": "Permite que F1 Ingeniero transcriba tu voz para preguntarle al ingeniero."
+        }
+      ]
     ]
   }
 }

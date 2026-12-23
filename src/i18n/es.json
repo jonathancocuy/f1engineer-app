@@ -286,6 +286,9 @@
     "inputPlaceholder": "Escribe tu pregunta...",
     "send": "Enviar",
     "error": "No se pudo contactar al ingeniero. Prueba de nuevo.",
+    "listening": "Escuchando...",
+    "micPermissionDenied": "Sin permiso de micrófono. Actívalo en los ajustes del sistema.",
+    "micError": "No se pudo escuchar. Prueba de nuevo.",
     "summary": {
       "track": "Circuito",
       "lapTime": "Tiempo de vuelta",
