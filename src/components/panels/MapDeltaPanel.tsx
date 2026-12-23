@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
   // pinned at the opposite, bottom-right corner.
   sectorStack: {
     position: 'absolute',
-    top: 90,
+    top: 120,
     right: 10,
     gap: 8,
   },
