@@ -1,10 +1,12 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { listSessions, type SessionSummary } from '../../db/laps';
-import { getSessionCategoryLabel } from '../../telemetry/sessionType';
+import { TrackTrace } from '../../components/TrackTrace';
+import { getTrackTrace, listTracks, type TrackSummary } from '../../db/laps';
+import type { Point2D } from '../../telemetry/geometry';
 import { getTrackName } from '../../telemetry/tracks';
 import { colors, fonts } from '../../theme/colors';
 import { floatingTabBarClearance } from '../../theme/layout';
@@ -12,14 +14,14 @@ import { floatingTabBarClearance } from '../../theme/layout';
 export default function HistoryScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
+  const [tracks, setTracks] = useState<TrackSummary[] | null>(null);
   const insets = useSafeAreaInsets();
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      listSessions().then((rows) => {
-        if (!cancelled) setSessions(rows);
+      listTracks().then((rows) => {
+        if (!cancelled) setTracks(rows);
       });
       return () => {
         cancelled = true;
@@ -31,32 +33,47 @@ export default function HistoryScreen() {
     <FlatList
       style={styles.container}
       contentContainerStyle={{ paddingTop: insets.top, paddingBottom: floatingTabBarClearance(insets.bottom) }}
-      data={sessions ?? []}
-      keyExtractor={(session) => session.sessionUid}
+      data={tracks ?? []}
+      keyExtractor={(track) => String(track.track)}
       ListHeaderComponent={<Text style={styles.largeTitle}>{t('nav.history')}</Text>}
-      ListEmptyComponent={sessions !== null ? <Text style={styles.empty}>{t('history.empty')}</Text> : undefined}
+      ListEmptyComponent={tracks !== null ? <Text style={styles.empty}>{t('history.empty')}</Text> : undefined}
       renderItem={({ item }) => (
-        <SessionRow
-          session={item}
-          onPress={() => router.push({ pathname: '/session', params: { sessionUid: item.sessionUid } })}
+        <TrackCard
+          track={item}
+          onPress={() => router.push({ pathname: '/track-sessions', params: { track: String(item.track) } })}
         />
       )}
     />
   );
 }
 
-function SessionRow({ session, onPress }: { session: SessionSummary; onPress: () => void }) {
+function TrackCard({ track, onPress }: { track: TrackSummary; onPress: () => void }) {
   const { t } = useTranslation();
+  const [trace, setTrace] = useState<Point2D[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getTrackTrace(track.track).then((points) => {
+      if (!cancelled) setTrace(points);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [track.track]);
 
   return (
-    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress}>
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{getTrackName(t, session.track)}</Text>
-        <Text style={styles.rowSubtitle}>
-          {getSessionCategoryLabel(t, session.sessionType)} · {t('history.lapsCount', { count: session.lapCount })}
+    <Pressable style={({ pressed }) => [styles.card, pressed && styles.pressed]} onPress={onPress}>
+      <View style={styles.traceBox}>{trace ? <TrackTrace points={trace} size={64} /> : null}</View>
+      <View style={styles.cardText}>
+        <Text style={styles.cardTitle} numberOfLines={1}>
+          {getTrackName(t, track.track)}
         </Text>
+        <Text style={styles.cardSubtitle}>
+          {t('history.sessionsCount', { count: track.sessionCount })} · {t('history.lapsCount', { count: track.lapCount })}
+        </Text>
+        <Text style={styles.cardDate}>{new Date(track.date).toLocaleDateString()}</Text>
       </View>
-      <Text style={styles.rowDate}>{new Date(session.date).toLocaleString()}</Text>
+      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
     </Pressable>
   );
 }
@@ -81,38 +98,47 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 40,
   },
-  row: {
+  card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 16,
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 20,
     marginHorizontal: 16,
-    marginTop: 8,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    marginTop: 10,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
   },
   pressed: {
     opacity: 0.7,
   },
-  rowText: {
+  traceBox: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardText: {
     flex: 1,
   },
-  rowTitle: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 16,
+  cardTitle: {
+    fontFamily: fonts.heading,
+    fontSize: 22,
     color: colors.text,
   },
-  rowSubtitle: {
+  cardSubtitle: {
     fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: 4,
   },
-  rowDate: {
+  cardDate: {
     fontFamily: fonts.body,
     fontSize: 12,
     color: colors.textMuted,
+    marginTop: 2,
   },
 });
