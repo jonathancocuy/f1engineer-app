@@ -99,6 +99,9 @@ export interface LiveState {
   lapInProgress: boolean;
   /** True once the lap currently in progress has been invalidated by the game (e.g. a track-limits violation), so it shows live instead of only after the lap is saved. */
   currentLapInvalid: boolean;
+  /** The current lap's sector 1/2 time, read live off the Lap Data packet: 0 until that sector is actually completed. Sector 3 has no such field — it's only known once the lap finishes. */
+  currentSector1Ms: number;
+  currentSector2Ms: number;
   /**
    * The game's own session UID (as a string), published as soon as a session is
    * detected — even before any lap of it has been completed and saved — so the
@@ -194,6 +197,8 @@ const initialState: LiveState = {
   sessionLaps: [],
   lapInProgress: false,
   currentLapInvalid: false,
+  currentSector1Ms: 0,
+  currentSector2Ms: 0,
   currentSessionUid: '',
   carStopped: true,
   telemetry: INITIAL_TELEMETRY,
@@ -347,7 +352,15 @@ function recomputeHaloPath(samples: LiveSample[]): string {
 // Resets the current lap's samples and everything derived from them (colored
 // path, halo). `extra` lets callers fold in other fields changing at the same time.
 function resetCurrentLap(extra?: Partial<LiveState>) {
-  setState({ currentSamples: [], coloredSegments: [], worseningHaloPath: '', currentLapInvalid: false, ...extra });
+  setState({
+    currentSamples: [],
+    coloredSegments: [],
+    worseningHaloPath: '',
+    currentLapInvalid: false,
+    currentSector1Ms: 0,
+    currentSector2Ms: 0,
+    ...extra,
+  });
   haloSamplesSinceRecompute = 0;
 }
 
@@ -663,6 +676,9 @@ export function ingestLap(lap: LapData) {
   }
   latestSector1Ms = lap.sector1TimeMs;
   latestSector2Ms = lap.sector2TimeMs;
+  if (latestSector1Ms !== state.currentSector1Ms || latestSector2Ms !== state.currentSector2Ms) {
+    setState({ currentSector1Ms: latestSector1Ms, currentSector2Ms: latestSector2Ms });
+  }
 
   // Read directly off pitStatus/driverStatus (not derived from lapInProgress
   // below): returning to the pits can leave lapInProgress reading true for a

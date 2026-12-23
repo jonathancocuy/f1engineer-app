@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLiveSnapshot } from '../../state/telemetryStore';
-import { formatGear, formatLapTime } from '../../telemetry/format';
+import { formatGear, formatLapTime, formatSectorTime } from '../../telemetry/format';
 import { getSessionCategoryLabel } from '../../telemetry/sessionType';
 import { getTrackName } from '../../telemetry/tracks';
 import { colors, fonts } from '../../theme/colors';
@@ -14,6 +14,15 @@ import { TrackMap } from '../TrackMap';
 // (the first page) renders underneath.
 const TOP_OVERLAY_CLEARANCE = 44;
 
+function SectorBox({ label, value, active }: { label: string; value: string; active: boolean }) {
+  return (
+    <View style={[styles.sectorBox, active && styles.sectorBoxActive]}>
+      <Text style={[styles.sectorBoxLabel, active && styles.sectorBoxValueActive]}>{label}</Text>
+      <Text style={[styles.sectorBoxValue, active && styles.sectorBoxValueActive]}>{value}</Text>
+    </View>
+  );
+}
+
 export function MapDeltaPanel({ active = true }: { active?: boolean }) {
   const state = useLiveSnapshot(active);
   const { t } = useTranslation();
@@ -23,6 +32,24 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
     state.lapInProgress && state.currentSamples.length > 0
       ? state.currentSamples[state.currentSamples.length - 1].timeMs
       : null;
+
+  // Sector 1/2 come live off the Lap Data packet (frozen once each completes);
+  // sector 3 has no such field from the game, so while it's the active sector
+  // this just keeps a running clock from the elapsed lap time instead.
+  const { currentSector1Ms: sector1Ms, currentSector2Ms: sector2Ms } = state;
+  const activeSector = sector1Ms === 0 ? 0 : sector2Ms === 0 ? 1 : 2;
+  const liveSectors =
+    state.lapInProgress && currentLapTimeMs !== null
+      ? ([
+          sector1Ms > 0 ? formatSectorTime(sector1Ms) : activeSector === 0 ? formatSectorTime(currentLapTimeMs) : '—',
+          sector2Ms > 0
+            ? formatSectorTime(sector2Ms)
+            : activeSector === 1
+              ? formatSectorTime(currentLapTimeMs - sector1Ms)
+              : '—',
+          activeSector === 2 ? formatSectorTime(currentLapTimeMs - sector1Ms - sector2Ms) : '—',
+        ] as const)
+      : (['—', '—', '—'] as const);
 
   const warningText = (() => {
     if (!state.warning) return null;
@@ -121,6 +148,14 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
               {state.telemetry.speed} <Text style={styles.speedUnit}>{t('telemetry.kph')}</Text>
             </Text>
             <Text style={styles.gearText}>{formatGear(state.telemetry.gear)}</Text>
+          </View>
+        ) : null}
+
+        {state.track !== -1 ? (
+          <View style={styles.sectorStack} pointerEvents="none">
+            <SectorBox label="S1" value={liveSectors[0]} active={state.lapInProgress && activeSector === 0} />
+            <SectorBox label="S2" value={liveSectors[1]} active={state.lapInProgress && activeSector === 1} />
+            <SectorBox label="S3" value={liveSectors[2]} active={state.lapInProgress && activeSector === 2} />
           </View>
         ) : null}
 
@@ -225,6 +260,41 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
+  },
+  sectorStack: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 10,
+    justifyContent: 'center',
+    gap: 8,
+  },
+  sectorBox: {
+    minWidth: 68,
+    backgroundColor: 'rgba(19, 23, 31, 0.85)',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  sectorBoxActive: {
+    backgroundColor: colors.throttle,
+  },
+  sectorBoxLabel: {
+    fontFamily: fonts.body,
+    fontSize: 11,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  sectorBoxValue: {
+    fontFamily: fonts.numeric,
+    fontSize: 16,
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
+  },
+  sectorBoxValueActive: {
+    color: '#fff',
   },
   lapTimeText: {
     fontFamily: fonts.numeric,
