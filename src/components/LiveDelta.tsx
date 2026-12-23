@@ -20,13 +20,20 @@ export function LiveDelta({ currentSamples, hasBestLap, lapInProgress }: LiveDel
   const lastSample = currentSamples[currentSamples.length - 1];
   const deltaMs = lastSample?.deltaMs ?? null;
 
-  if (!hasBestLap || !lapInProgress || deltaMs === null) {
+  // No timed lap in progress (garage, pits, stopped on the grid): nothing to
+  // show at all, rather than a message that may not even be true (e.g. "first
+  // lap on this track" while sitting in the garage with laps already on record).
+  if (!lapInProgress) return null;
+
+  if (!hasBestLap) {
     return (
       <View style={styles.container}>
         <Text style={styles.message}>{t('live.noBestLap')}</Text>
       </View>
     );
   }
+
+  if (deltaMs === null) return null;
 
   return (
     <View style={styles.container}>

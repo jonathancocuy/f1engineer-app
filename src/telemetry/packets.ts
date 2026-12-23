@@ -212,9 +212,9 @@ export interface LapData {
   lapDistance: number;
   currentLapNum: number;
   currentLapInvalid: boolean;
-  /** 0 = none, 1 = pitting, 2 = in pit area. Not yet confirmed against the real game. */
+  /** 0 = none, 1 = pitting, 2 = in pit area. Confirmed against the real game (garage return). */
   pitStatus: number;
-  /** 0 = in garage, 1 = flying lap, 2 = in lap, 3 = out lap, 4 = on track. Not yet confirmed against the real game. */
+  /** 0 = in garage, 1 = flying lap, 2 = in lap, 3 = out lap, 4 = on track. 0, 1 and 3 confirmed against the real game. */
   driverStatus: number;
 }
 

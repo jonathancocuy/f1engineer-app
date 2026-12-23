@@ -34,7 +34,7 @@ function baseLap(overrides: Partial<LapData> = {}): LapData {
     currentLapNum: 1,
     currentLapInvalid: false,
     pitStatus: 0,
-    driverStatus: 4, // on track
+    driverStatus: 1, // flying lap
     ...overrides,
   };
 }
@@ -79,11 +79,11 @@ describe('ingestLap — garage/pit gating (bug 4) and lapInProgress (bug 3)', ()
     expect(mockedSaveLap).not.toHaveBeenCalled();
   });
 
-  it('drops the in-progress lap when pitting even if driverStatus still reads on track', () => {
+  it('drops the in-progress lap when pitting even if driverStatus still reads as a flying lap', () => {
     freshSession();
     driveLap1();
 
-    ingestLap(baseLap({ currentLapNum: 1, pitStatus: 2, driverStatus: 4, lapDistance: 115 }));
+    ingestLap(baseLap({ currentLapNum: 1, pitStatus: 2, driverStatus: 1, lapDistance: 115 }));
     flush();
 
     expect(getSnapshot().lapInProgress).toBe(false);
@@ -97,11 +97,29 @@ describe('ingestLap — garage/pit gating (bug 4) and lapInProgress (bug 3)', ()
     flush();
     expect(getSnapshot().lapInProgress).toBe(false);
 
-    ingestLap(baseLap({ currentLapNum: 1, driverStatus: 4, lapDistance: 0 })); // back on track
+    ingestLap(baseLap({ currentLapNum: 1, driverStatus: 1, lapDistance: 0 })); // back on track, flying lap
     flush();
 
     expect(getSnapshot().lapInProgress).toBe(true);
     expect(getSnapshot().currentSamples).toHaveLength(1);
+  });
+
+  it('does not start the map trace during the out-lap, only once the flying lap begins', () => {
+    freshSession();
+    // Out-lap: driverStatus 3, not a flying lap yet — should not accumulate samples.
+    for (let d = 0; d <= 3000; d += 500) {
+      ingestLap(baseLap({ currentLapNum: 4, driverStatus: 3, lapDistance: d }));
+    }
+    flush();
+    expect(getSnapshot().lapInProgress).toBe(false);
+    expect(getSnapshot().currentSamples).toHaveLength(0);
+
+    // Crossing the line starts the flying lap: driverStatus flips to 1, distance resets near 0.
+    ingestLap(baseLap({ currentLapNum: 4, driverStatus: 1, lapDistance: 4 }));
+    flush();
+    expect(getSnapshot().lapInProgress).toBe(true);
+    expect(getSnapshot().currentSamples).toHaveLength(1);
+    expect(getSnapshot().currentSamples[0].d).toBe(4);
   });
 
   it('does not keep calling resetCurrentLap on every packet while parked (no-op once already out of progress)', () => {

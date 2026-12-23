@@ -360,7 +360,7 @@ function buildPositions(playerPosition) {
       lapPacket.writeFloatLE(d, HEADER_SIZE + 20);
       lapPacket.writeUInt8(n + 1, HEADER_SIZE + 33);
       lapPacket.writeUInt8(0, HEADER_SIZE + 34); // pitStatus: none, driving a normal lap
-      lapPacket.writeUInt8(4, HEADER_SIZE + 44); // driverStatus: on track
+      lapPacket.writeUInt8(1, HEADER_SIZE + 44); // driverStatus: flying lap
       const playerPosition = Math.max(1, 5 - n);
       const positions = buildPositions(playerPosition);
       for (let i = 0; i < CARS; i++) {

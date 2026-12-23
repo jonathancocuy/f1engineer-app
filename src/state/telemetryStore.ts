@@ -569,7 +569,22 @@ export function resetSessionIfChanged(uid: bigint) {
   });
 }
 
+// Diagnostics only (bug 1 investigation): logs pitStatus/driverStatus only when
+// either changes, so we can see from real telemetry whether these fields read
+// sensibly (e.g. 4 while driving, 0/2 in the pits) or flicker mid-lap — their
+// byte offsets are a best guess, not yet confirmed against the real game.
+let lastLoggedPitStatus: number | null = null;
+let lastLoggedDriverStatus: number | null = null;
+
 export function ingestLap(lap: LapData) {
+  if (lap.pitStatus !== lastLoggedPitStatus || lap.driverStatus !== lastLoggedDriverStatus) {
+    console.log(
+      `[lap] status changed at ${Date.now()}: pitStatus ${lastLoggedPitStatus} -> ${lap.pitStatus}, driverStatus ${lastLoggedDriverStatus} -> ${lap.driverStatus}, lapDistance=${Math.round(lap.lapDistance)}`
+    );
+    lastLoggedPitStatus = lap.pitStatus;
+    lastLoggedDriverStatus = lap.driverStatus;
+  }
+
   if (currentLapNum !== null && lap.currentLapNum === currentLapNum + 1) {
     console.log(`[lap] line crossed at ${Date.now()}: lap ${currentLapNum} -> ${lap.currentLapNum}, lastLapTimeMs=${lap.lastLapTimeMs}`);
     finishLap(lap.lastLapTimeMs, latestSector1Ms, latestSector2Ms);
@@ -582,9 +597,11 @@ export function ingestLap(lap: LapData) {
   latestSector1Ms = lap.sector1TimeMs;
   latestSector2Ms = lap.sector2TimeMs;
 
-  // In the garage or the pits: nothing here is a timed lap in progress. Drop
-  // whatever was being driven (never saved) and wait for a clean lap on track.
-  const onTrack = lap.driverStatus !== 0 && lap.pitStatus === 0;
+  // Only a genuine flying lap counts as "a lap in progress" here: the garage,
+  // the pits, the out-lap and the in-lap are all excluded, so the map's
+  // current-lap trace (and the timer/delta tied to the same samples) start
+  // exactly at the start/finish line instead of partway through the out-lap.
+  const onTrack = lap.driverStatus === 1 && lap.pitStatus === 0;
   if (!onTrack) {
     if (state.lapInProgress || state.currentSamples.length > 0) {
       resetCurrentLap({ lapInProgress: false });
@@ -648,7 +665,9 @@ function finishLap(timeMs: number, sector1Ms: number, sector2Ms: number) {
   setState({ lastLapTimeMs: timeMs });
 
   if (!complete || timeMs <= 0) {
-    console.log(`[lap] NOT added to table at ${Date.now()}: complete=${complete}, timeMs=${timeMs}, samples=${samples.length}`);
+    console.log(
+      `[lap] NOT added to table at ${Date.now()}: complete=${complete}, timeMs=${timeMs}, samples=${samples.length}, firstSampleD=${samples[0]?.d}`
+    );
   }
 
   if (complete && timeMs > 0) {
