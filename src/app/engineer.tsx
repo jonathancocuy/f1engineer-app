@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { File, Paths } from 'expo-file-system';
 import { useLocalSearchParams } from 'expo-router';
-import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -49,6 +50,20 @@ function bestValidLap(laps: LapSummary[]): LapSummary | null {
   return validLaps.reduce((best, lap) => (lap.timeMs < best.timeMs ? lap : best));
 }
 
+// Hermes has native atob/btoa (RN 0.74+); no polyfill needed.
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+interface Playback {
+  player: AudioPlayer;
+  subscription: { remove: () => void };
+  file: File;
+}
+
 export default function EngineerScreen() {
   const { sessionUid: sessionUidParam, lapId } = useLocalSearchParams<{ sessionUid?: string; lapId?: string }>();
   const { t, i18n } = useTranslation();
@@ -72,7 +87,35 @@ export default function EngineerScreen() {
   const [micError, setMicError] = useState<'not-allowed' | 'other' | null>(null);
   const listRef = useRef<FlatList>(null);
   const summaryCacheRef = useRef(createLapSummaryCache());
+  const playbackRef = useRef<Playback | null>(null);
   const speechLang = SPEECH_LANG[i18n.language] ?? SPEECH_LANG.en;
+
+  // Interrupts whatever reply is currently being read out loud and frees its
+  // player and temp audio file. Safe to call when nothing is playing.
+  const stopSpeaking = () => {
+    const current = playbackRef.current;
+    if (!current) return;
+    playbackRef.current = null;
+    current.subscription.remove();
+    current.player.remove();
+    current.file.delete();
+  };
+
+  const speakReply = async (text: string) => {
+    stopSpeaking();
+    const { data, error: ttsError } = await supabase.functions.invoke<{ audio: string }>('engineer-tts', {
+      body: { text, language: i18n.language },
+    });
+    if (ttsError || !data?.audio) return; // the text reply is already on screen either way
+    const file = new File(Paths.cache, `engineer-reply-${Date.now()}.mp3`);
+    file.write(base64ToBytes(data.audio));
+    const player = createAudioPlayer({ uri: file.uri });
+    const subscription = player.addListener('playbackStatusUpdate', (status) => {
+      if (status.didJustFinish) stopSpeaking();
+    });
+    playbackRef.current = { player, subscription, file };
+    player.play();
+  };
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setHasSession(data.session !== null));
@@ -102,7 +145,7 @@ export default function EngineerScreen() {
   useEffect(() => {
     return () => {
       ExpoSpeechRecognitionModule.abort();
-      Speech.stop();
+      stopSpeaking();
     };
   }, []);
 
@@ -147,7 +190,7 @@ export default function EngineerScreen() {
     setMessages([...nextMessages, { role: 'assistant', content: data.reply }]);
     appendMessage(sessionUid, 'assistant', data.reply).catch(() => {});
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-    Speech.speak(data.reply, { language: speechLang });
+    speakReply(data.reply);
   };
 
   useSpeechRecognitionEvent('result', (event) => {
@@ -169,7 +212,7 @@ export default function EngineerScreen() {
       return;
     }
     setMicError(null);
-    Speech.stop(); // don't let the engineer's own voice bleed into the mic
+    stopSpeaking(); // don't let the engineer's own voice bleed into the mic
     const { granted } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
     if (!granted) {
       setMicError('not-allowed');
