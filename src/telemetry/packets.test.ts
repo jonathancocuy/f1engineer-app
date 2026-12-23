@@ -183,6 +183,8 @@ describe('readLapData', () => {
     view.setFloat32(offset + 20, 1234.5, true); // lapDistance
     view.setUint8(offset + 33, 4); // currentLapNum
     view.setUint8(offset + 37, 1); // currentLapInvalid
+    view.setUint8(offset + 34, 2); // pitStatus: in pit area
+    view.setUint8(offset + 44, 0); // driverStatus: in garage
 
     const lap = readLapData(buf, playerCarIndex);
     expect(lap.lastLapTimeMs).toBe(83456);
@@ -192,6 +194,8 @@ describe('readLapData', () => {
     expect(lap.lapDistance).toBeCloseTo(1234.5);
     expect(lap.currentLapNum).toBe(4);
     expect(lap.currentLapInvalid).toBe(true);
+    expect(lap.pitStatus).toBe(2);
+    expect(lap.driverStatus).toBe(0);
   });
 
   it('does not read into a neighboring car block', () => {
@@ -495,6 +499,38 @@ describe('readSessionHistoryData', () => {
     expect(history.tyreStints[0]).toEqual({ endLap: 12, actualCompound: 16, visualCompound: 0 });
     expect(history.tyreStints[1].endLap).toBe(20);
     expect(history.tyreStints[1].actualCompound).toBe(17);
+  });
+
+  it('reads the per-lap history array, up to numLaps', () => {
+    const buf = new Uint8Array(SESSION_HISTORY_PACKET_SIZE);
+    makeHeader(buf, PacketId.SessionHistory);
+    const view = new DataView(buf.buffer);
+    view.setUint8(HEADER_SIZE, 0); // carIdx
+    view.setUint8(HEADER_SIZE + 1, 2); // numLaps
+    const lapArrayOffset = HEADER_SIZE + 7;
+    // Lap 1: valid, 1:23.456
+    view.setUint32(lapArrayOffset + 0, 83456, true);
+    view.setUint16(lapArrayOffset + 4, 28174, true); // sector1 ms part
+    view.setUint16(lapArrayOffset + 7, 27500, true); // sector2 ms part
+    view.setUint16(lapArrayOffset + 10, 27782, true); // sector3 ms part
+    view.setUint8(lapArrayOffset + 13, 0x01); // valid bit set
+    // Lap 2: invalid, 0 (not yet finished) — should be left out by ingestion elsewhere,
+    // but the raw reader still reports it as-is.
+    const lap2Offset = lapArrayOffset + 14;
+    view.setUint32(lap2Offset + 0, 0, true);
+    view.setUint8(lap2Offset + 13, 0x00);
+
+    const history = readSessionHistoryData(buf);
+    expect(history.lapHistory).toHaveLength(2);
+    expect(history.lapHistory[0]).toEqual({
+      lapTimeMs: 83456,
+      sector1TimeMs: 28174,
+      sector2TimeMs: 27500,
+      sector3TimeMs: 27782,
+      valid: true,
+    });
+    expect(history.lapHistory[1].lapTimeMs).toBe(0);
+    expect(history.lapHistory[1].valid).toBe(false);
   });
 });
 

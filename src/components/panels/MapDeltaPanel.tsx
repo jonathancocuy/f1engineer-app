@@ -19,7 +19,10 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
 
-  const currentLapTimeMs = state.currentSamples.length > 0 ? state.currentSamples[state.currentSamples.length - 1].timeMs : null;
+  const currentLapTimeMs =
+    state.lapInProgress && state.currentSamples.length > 0
+      ? state.currentSamples[state.currentSamples.length - 1].timeMs
+      : null;
 
   const warningText = (() => {
     if (!state.warning) return null;
@@ -123,7 +126,7 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
 
         <View style={[styles.corner, styles.cornerBottomRight]} pointerEvents="none">
           {currentLapTimeMs !== null ? <Text style={styles.lapTimeText}>{formatLapTime(currentLapTimeMs)}</Text> : null}
-          <LiveDelta currentSamples={state.currentSamples} hasBestLap={state.bestLap !== null} />
+          <LiveDelta currentSamples={state.currentSamples} hasBestLap={state.bestLap !== null} lapInProgress={state.lapInProgress} />
         </View>
       </View>
 

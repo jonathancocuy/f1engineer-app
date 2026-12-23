@@ -6,6 +6,7 @@ import { colors, fonts } from '../theme/colors';
 interface LiveDeltaProps {
   currentSamples: LiveSample[];
   hasBestLap: boolean;
+  lapInProgress: boolean;
 }
 
 function formatDelta(deltaMs: number): string {
@@ -14,12 +15,12 @@ function formatDelta(deltaMs: number): string {
   return `${sign}${seconds.toFixed(3)}`;
 }
 
-export function LiveDelta({ currentSamples, hasBestLap }: LiveDeltaProps) {
+export function LiveDelta({ currentSamples, hasBestLap, lapInProgress }: LiveDeltaProps) {
   const { t } = useTranslation();
   const lastSample = currentSamples[currentSamples.length - 1];
   const deltaMs = lastSample?.deltaMs ?? null;
 
-  if (!hasBestLap || deltaMs === null) {
+  if (!hasBestLap || !lapInProgress || deltaMs === null) {
     return (
       <View style={styles.container}>
         <Text style={styles.message}>{t('live.noBestLap')}</Text>
