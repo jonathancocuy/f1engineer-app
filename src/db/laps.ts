@@ -36,6 +36,53 @@ export async function saveLap(lap: CompletedLap): Promise<void> {
   });
 }
 
+/** Inserts or fully replaces a lap pulled from Supabase (already the remote's current state), marked clean. */
+export async function upsertLapFromRemote(lap: CompletedLap): Promise<void> {
+  const db = await getDatabase();
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync(
+      `INSERT OR REPLACE INTO laps
+        (id, date, track, time_ms, valid, sector1_ms, sector2_ms, sector3_ms, session_uid, session_type, lap_number, dirty, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)`,
+      lap.id,
+      lap.date,
+      lap.track,
+      lap.timeMs,
+      lap.valid ? 1 : 0,
+      lap.sectorsMs?.[0] ?? null,
+      lap.sectorsMs?.[1] ?? null,
+      lap.sectorsMs?.[2] ?? null,
+      lap.sessionUid || null,
+      lap.sessionType >= 0 ? lap.sessionType : null,
+      lap.lapNumber || null
+    );
+    await txn.runAsync('DELETE FROM lap_samples WHERE lap_id = ?', lap.id);
+    for (const sample of lap.samples) {
+      await txn.runAsync(
+        'INSERT INTO lap_samples (lap_id, d, x, z, time_ms, speed, throttle, brake, gear) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        lap.id,
+        sample.d,
+        sample.x,
+        sample.z,
+        sample.timeMs,
+        sample.speed,
+        sample.throttle,
+        sample.brake,
+        sample.gear
+      );
+    }
+  });
+}
+
+/** Soft-deletes a lap pulled from Supabase as already-deleted there; a no-op if it was never saved locally. */
+export async function softDeleteLapFromRemote(id: string): Promise<void> {
+  const db = await getDatabase();
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('UPDATE laps SET deleted_at = ?, dirty = 0 WHERE id = ?', new Date().toISOString(), id);
+    await txn.runAsync('DELETE FROM lap_samples WHERE lap_id = ?', id);
+  });
+}
+
 type LapRow = {
   id: string;
   date: string;
@@ -102,7 +149,7 @@ function toCompletedLap(row: LapRow, samples: LapSample[]): CompletedLap {
 export async function getBestLap(track: number): Promise<CompletedLap | null> {
   const db = await getDatabase();
   const lapRow = await db.getFirstAsync<LapRow>(
-    `SELECT ${LAP_COLUMNS} FROM laps WHERE track = ? AND valid = 1 ORDER BY time_ms ASC LIMIT 1`,
+    `SELECT ${LAP_COLUMNS} FROM laps WHERE track = ? AND valid = 1 AND deleted_at IS NULL ORDER BY time_ms ASC LIMIT 1`,
     track
   );
   if (!lapRow) return null;
@@ -112,7 +159,9 @@ export async function getBestLap(track: number): Promise<CompletedLap | null> {
 /** The single most recently saved lap, for a home-screen summary when no live session is active. */
 export async function getLatestLap(): Promise<CompletedLap | null> {
   const db = await getDatabase();
-  const lapRow = await db.getFirstAsync<LapRow>(`SELECT ${LAP_COLUMNS} FROM laps ORDER BY date DESC LIMIT 1`);
+  const lapRow = await db.getFirstAsync<LapRow>(
+    `SELECT ${LAP_COLUMNS} FROM laps WHERE deleted_at IS NULL ORDER BY date DESC LIMIT 1`
+  );
   if (!lapRow) return null;
   return toCompletedLap(lapRow, await readSamples(db, lapRow.id));
 }
@@ -136,7 +185,7 @@ function rowToLapSummary(row: LapRow): LapSummary {
 /** All saved laps, most recent first, without their samples (for a history list). */
 export async function listLaps(): Promise<LapSummary[]> {
   const db = await getDatabase();
-  const rows = await db.getAllAsync<LapRow>(`SELECT ${LAP_COLUMNS} FROM laps ORDER BY date DESC`);
+  const rows = await db.getAllAsync<LapRow>(`SELECT ${LAP_COLUMNS} FROM laps WHERE deleted_at IS NULL ORDER BY date DESC`);
   return rows.map(rowToLapSummary);
 }
 
@@ -165,6 +214,7 @@ export async function listSessions(): Promise<SessionSummary[]> {
     `SELECT COALESCE(session_uid, id) as session_uid, MIN(track) as track, MIN(session_type) as session_type,
             COUNT(*) as lap_count, MAX(date) as date
      FROM laps
+     WHERE deleted_at IS NULL
      GROUP BY COALESCE(session_uid, id)
      ORDER BY date DESC`
   );
@@ -181,7 +231,7 @@ export async function listSessions(): Promise<SessionSummary[]> {
 export async function listLapsBySession(sessionUid: string): Promise<LapSummary[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<LapRow>(
-    `SELECT ${LAP_COLUMNS} FROM laps WHERE COALESCE(session_uid, id) = ? ORDER BY date ASC`,
+    `SELECT ${LAP_COLUMNS} FROM laps WHERE COALESCE(session_uid, id) = ? AND deleted_at IS NULL ORDER BY date ASC`,
     sessionUid
   );
   return rows.map(rowToLapSummary);
@@ -191,7 +241,7 @@ export async function listLapsBySession(sessionUid: string): Promise<LapSummary[
 export async function getBestSectors(track: number): Promise<[number, number, number] | null> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ s1: number | null; s2: number | null; s3: number | null }>(
-    'SELECT MIN(sector1_ms) as s1, MIN(sector2_ms) as s2, MIN(sector3_ms) as s3 FROM laps WHERE track = ? AND valid = 1',
+    'SELECT MIN(sector1_ms) as s1, MIN(sector2_ms) as s2, MIN(sector3_ms) as s3 FROM laps WHERE track = ? AND valid = 1 AND deleted_at IS NULL',
     track
   );
   if (!row || row.s1 === null || row.s2 === null || row.s3 === null) return null;
@@ -201,12 +251,64 @@ export async function getBestSectors(track: number): Promise<[number, number, nu
 /** Just a lap's X/Z path, for drawing a small trace (e.g. a Historial row) without its full samples. */
 export async function getLapTrace(lapId: string): Promise<Point2D[]> {
   const db = await getDatabase();
+  const lap = await db.getFirstAsync<{ id: string }>('SELECT id FROM laps WHERE id = ? AND deleted_at IS NULL', lapId);
+  if (!lap) return [];
   return db.getAllAsync<Point2D>('SELECT x, z FROM lap_samples WHERE lap_id = ? ORDER BY d ASC', lapId);
 }
 
 export async function getLapById(id: string): Promise<CompletedLap | null> {
   const db = await getDatabase();
-  const lapRow = await db.getFirstAsync<LapRow>(`SELECT ${LAP_COLUMNS} FROM laps WHERE id = ?`, id);
+  const lapRow = await db.getFirstAsync<LapRow>(`SELECT ${LAP_COLUMNS} FROM laps WHERE id = ? AND deleted_at IS NULL`, id);
   if (!lapRow) return null;
   return toCompletedLap(lapRow, await readSamples(db, lapRow.id));
+}
+
+/** Soft-deletes a lap locally (tombstone) and clears its samples; `lapSync` pushes the tombstone next sync. */
+export async function deleteLap(id: string): Promise<void> {
+  const db = await getDatabase();
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync(
+      `UPDATE laps SET deleted_at = ?, dirty = 1 WHERE id = ?`,
+      new Date().toISOString(),
+      id
+    );
+    await txn.runAsync('DELETE FROM lap_samples WHERE lap_id = ?', id);
+  });
+}
+
+export interface DirtyLapRow {
+  lap: CompletedLap;
+  /** Set when this is a tombstone (locally deleted); `lapSync` pushes it as a delete, not a real upload. */
+  deletedAt: string | null;
+}
+
+/** All laps with local changes not yet pushed to Supabase (new, or soft-deleted), for `lapSync`. */
+export async function listDirtyLaps(): Promise<DirtyLapRow[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<LapRow & { deleted_at: string | null }>(
+    `SELECT ${LAP_COLUMNS}, deleted_at FROM laps WHERE dirty = 1`
+  );
+  return Promise.all(
+    rows.map(async (row) => ({
+      lap: toCompletedLap(row, await readSamples(db, row.id)),
+      deletedAt: row.deleted_at,
+    }))
+  );
+}
+
+export async function markLapSynced(id: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync('UPDATE laps SET dirty = 0 WHERE id = ?', id);
+}
+
+export async function isLapDirty(id: string): Promise<boolean> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ dirty: number }>('SELECT dirty FROM laps WHERE id = ?', id);
+  return row ? row.dirty === 1 : false;
+}
+
+export async function countDirtyLaps(): Promise<number> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM laps WHERE dirty = 1');
+  return row?.count ?? 0;
 }

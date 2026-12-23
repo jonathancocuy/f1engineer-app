@@ -3,5 +3,6 @@
   "compilerOptions": {
     "strict": true,
     "types": ["node", "jest"]
-  }
+  },
+  "exclude": ["node_modules", "supabase/functions"]
 }

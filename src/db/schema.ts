@@ -31,6 +31,8 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
     'session_uid TEXT',
     'session_type INTEGER',
     'lap_number INTEGER',
+    'dirty INTEGER NOT NULL DEFAULT 1',
+    'deleted_at TEXT',
   ]) {
     try {
       await db.execAsync(`ALTER TABLE laps ADD COLUMN ${column};`);

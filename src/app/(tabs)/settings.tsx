@@ -1,9 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { countDirtyLaps } from '../../db/laps';
 import { getLanguageOverride, setLanguageOverride, SUPPORTED_LANGUAGES, type SupportedLanguage } from '../../i18n';
+import { supabase } from '../../lib/supabase';
+import { syncAll } from '../../sync/lapSync';
 import { isRecording, recordedPacketCount, startRecording, stopRecording } from '../../telemetry/recorder';
 import { getRelayHost, setRelayHost } from '../../telemetry/transport';
 import { colors, fonts } from '../../theme/colors';
@@ -21,6 +25,14 @@ export default function SettingsScreen() {
   const [saveFailed, setSaveFailed] = useState(false);
   const [relayHost, setRelayHostInput] = useState('');
   const [relaySaved, setRelaySaved] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState(false);
+  const [dirtyCount, setDirtyCount] = useState(0);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncDone, setSyncDone] = useState(false);
 
   useEffect(() => {
     getLanguageOverride().then((override) => setSelected(override ?? 'auto'));
@@ -29,6 +41,22 @@ export default function SettingsScreen() {
   useEffect(() => {
     getRelayHost().then((host) => setRelayHostInput(host ?? ''));
   }, []);
+
+  const refreshDirtyCount = () => {
+    countDirtyLaps().then(setDirtyCount);
+  };
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    refreshDirtyCount();
+  }, [session]);
 
   useEffect(() => {
     if (!recordingOn) return;
@@ -70,9 +98,99 @@ export default function SettingsScreen() {
     setTimeout(() => setRelaySaved(false), 2000);
   };
 
+  const signIn = async () => {
+    setAuthBusy(true);
+    setAuthError(false);
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(true);
+      return;
+    }
+    setPassword('');
+    syncAll()
+      .catch(() => {})
+      .finally(refreshDirtyCount);
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+  };
+
+  const syncNow = async () => {
+    setSyncBusy(true);
+    setSyncDone(false);
+    await syncAll().catch(() => {});
+    refreshDirtyCount();
+    setSyncBusy(false);
+    setSyncDone(true);
+    setTimeout(() => setSyncDone(false), 2000);
+  };
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <Text style={styles.largeTitle}>{t('nav.settings')}</Text>
+
+      <Text style={styles.sectionLabel}>{t('settings.accountLabel')}</Text>
+      {session ? (
+        <View style={styles.group}>
+          <View style={[styles.row, styles.divider]}>
+            <Text style={styles.rowTitle}>{session.user.email}</Text>
+          </View>
+          <Pressable onPress={signOut} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+            <Text style={styles.rowTitle}>{t('settings.account.signOut')}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.group}>
+          <View style={[styles.row, styles.divider]}>
+            <TextInput
+              style={styles.relayInput}
+              value={email}
+              onChangeText={setEmail}
+              placeholder={t('settings.account.emailPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              returnKeyType="next"
+            />
+          </View>
+          <View style={[styles.row, styles.divider]}>
+            <TextInput
+              style={styles.relayInput}
+              value={password}
+              onChangeText={setPassword}
+              placeholder={t('settings.account.passwordPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              returnKeyType="done"
+              onSubmitEditing={signIn}
+            />
+          </View>
+          <Pressable onPress={signIn} style={({ pressed }) => [styles.row, pressed && styles.pressed]} disabled={authBusy}>
+            <Text style={styles.rowTitle}>{t('settings.account.signIn')}</Text>
+          </Pressable>
+        </View>
+      )}
+      {authError ? <Text style={styles.hint}>{t('settings.account.signInError')}</Text> : null}
+
+      {session ? (
+        <>
+          <Text style={styles.sectionLabel}>{t('settings.syncLabel')}</Text>
+          <View style={styles.group}>
+            <View style={[styles.row, styles.divider]}>
+              <Text style={styles.rowTitle}>{t('settings.sync.pending', { count: dirtyCount })}</Text>
+            </View>
+            <Pressable onPress={syncNow} style={({ pressed }) => [styles.row, pressed && styles.pressed]} disabled={syncBusy}>
+              <Text style={styles.rowTitle}>{t('settings.sync.now')}</Text>
+              {syncDone ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
+            </Pressable>
+          </View>
+        </>
+      ) : null}
 
       <Text style={styles.sectionLabel}>{t('settings.languageLabel')}</Text>
       <View style={styles.group}>

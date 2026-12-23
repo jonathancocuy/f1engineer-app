@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StatusBar } from 'react-native';
 import { applyStoredLanguageOverride } from '../i18n';
+import { syncAll } from '../sync/lapSync';
 import { startTelemetryTransport } from '../telemetry/transport';
 import { colors } from '../theme/colors';
 
@@ -32,6 +33,11 @@ export default function RootLayout() {
   // Started once here (not in the "live" screen) so telemetry keeps flowing into
   // the store no matter which screen is on top.
   useEffect(() => startTelemetryTransport(), []);
+
+  // Best-effort catch-up sync on launch; `syncAll` itself no-ops without a session or network.
+  useEffect(() => {
+    syncAll().catch(() => {});
+  }, []);
 
   useEffect(() => {
     ScreenOrientation.unlockAsync().catch(() => {});
@@ -68,6 +74,7 @@ export default function RootLayout() {
         <Stack.Screen name="environment" options={{ title: t('nav.environment') }} />
         <Stack.Screen name="race" options={{ title: t('nav.race') }} />
         <Stack.Screen name="setup" options={{ title: t('nav.setup') }} />
+        <Stack.Screen name="engineer" options={{ title: t('engineer.title') }} />
       </Stack>
     </>
   );

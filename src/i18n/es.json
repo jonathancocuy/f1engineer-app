@@ -90,6 +90,10 @@
     "lapsCount": "{{count}} vueltas",
     "sessionTitle": "Sesión",
     "noLaps": "Esta sesión no tiene vueltas guardadas.",
+    "deleteConfirmTitle": "¿Borrar esta vuelta?",
+    "deleteConfirmMessage": "Se borra de este dispositivo y, si estabas sincronizando, también de la nube.",
+    "deleteCancel": "Cancelar",
+    "deleteConfirm": "Borrar",
     "lap": "Vuelta {{number}}"
   },
   "tracks": {
@@ -129,6 +133,19 @@
     "32": "Losail"
   },
   "settings": {
+    "accountLabel": "Cuenta",
+    "account": {
+      "emailPlaceholder": "Correo",
+      "passwordPlaceholder": "Contraseña",
+      "signIn": "Iniciar sesión",
+      "signOut": "Cerrar sesión",
+      "signInError": "No se pudo iniciar sesión. Revisá el correo y la contraseña."
+    },
+    "syncLabel": "Sincronización",
+    "sync": {
+      "pending": "{{count}} vueltas pendientes de subir",
+      "now": "Sincronizar ahora"
+    },
     "languageLabel": "Idioma",
     "language": {
       "auto": "Automático (dispositivo)",
@@ -259,7 +276,23 @@
     }
   },
   "analysis": {
-    "pickFromHistory": "Elegí una vuelta desde Historial para compararla con la mejor vuelta."
+    "pickFromHistory": "Elegí una vuelta desde Historial para compararla con la mejor vuelta.",
+    "askEngineer": "Preguntar al ingeniero"
+  },
+  "engineer": {
+    "title": "Ingeniero",
+    "needsSession": "Iniciá sesión en Ajustes para usar el ingeniero.",
+    "placeholder": "Preguntale al ingeniero sobre esta vuelta.",
+    "inputPlaceholder": "Escribí tu pregunta...",
+    "send": "Enviar",
+    "error": "No se pudo contactar al ingeniero. Probá de nuevo.",
+    "summary": {
+      "track": "Circuito",
+      "lapTime": "Tiempo de vuelta",
+      "sectors": "Sectores",
+      "totalDelta": "Delta total vs. mejor vuelta",
+      "worseningSegments": "Tramos donde más se perdió tiempo"
+    }
   },
   "environment": {
     "sectionCurrent": "Condiciones actuales",

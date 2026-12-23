@@ -90,6 +90,10 @@
     "lapsCount": "{{count}} laps",
     "sessionTitle": "Session",
     "noLaps": "This session has no saved laps.",
+    "deleteConfirmTitle": "Delete this lap?",
+    "deleteConfirmMessage": "Removed from this device, and from the cloud too if you were syncing.",
+    "deleteCancel": "Cancel",
+    "deleteConfirm": "Delete",
     "lap": "Lap {{number}}"
   },
   "tracks": {
@@ -129,6 +133,19 @@
     "32": "Losail"
   },
   "settings": {
+    "accountLabel": "Account",
+    "account": {
+      "emailPlaceholder": "Email",
+      "passwordPlaceholder": "Password",
+      "signIn": "Sign in",
+      "signOut": "Sign out",
+      "signInError": "Couldn't sign in. Check the email and password."
+    },
+    "syncLabel": "Sync",
+    "sync": {
+      "pending": "{{count}} laps pending upload",
+      "now": "Sync now"
+    },
     "languageLabel": "Language",
     "language": {
       "auto": "Automatic (device)",
@@ -259,7 +276,23 @@
     }
   },
   "analysis": {
-    "pickFromHistory": "Pick a lap from History to compare it against the best lap."
+    "pickFromHistory": "Pick a lap from History to compare it against the best lap.",
+    "askEngineer": "Ask the engineer"
+  },
+  "engineer": {
+    "title": "Engineer",
+    "needsSession": "Sign in from Settings to use the engineer.",
+    "placeholder": "Ask the engineer about this lap.",
+    "inputPlaceholder": "Type your question...",
+    "send": "Send",
+    "error": "Couldn't reach the engineer. Try again.",
+    "summary": {
+      "track": "Track",
+      "lapTime": "Lap time",
+      "sectors": "Sectors",
+      "totalDelta": "Total delta vs. best lap",
+      "worseningSegments": "Segments where most time was lost"
+    }
   },
   "environment": {
     "sectionCurrent": "Current conditions",
