@@ -142,6 +142,12 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
           </View>
         ) : null}
 
+        {state.lapInProgress && state.currentLapInvalid ? (
+          <View style={[styles.flagPill, styles.invalidLapPill, styles.invalidLapPillLeft]} pointerEvents="none">
+            <Text style={styles.flagText}>{t('history.invalid')}</Text>
+          </View>
+        ) : null}
+
         {state.track !== -1 ? (
           <View style={[styles.corner, styles.cornerTopRight]} pointerEvents="none">
             <Text style={styles.speedText}>
@@ -161,11 +167,6 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
 
         <View style={[styles.corner, styles.cornerBottomRight]} pointerEvents="none">
           {currentLapTimeMs !== null ? <Text style={styles.lapTimeText}>{formatLapTime(currentLapTimeMs)}</Text> : null}
-          {state.lapInProgress && state.currentLapInvalid ? (
-            <View style={[styles.flagPill, styles.invalidLapPill]}>
-              <Text style={styles.flagText}>{t('history.invalid')}</Text>
-            </View>
-          ) : null}
           <LiveDelta currentSamples={state.currentSamples} hasBestLap={state.bestLap !== null} lapInProgress={state.lapInProgress} />
         </View>
       </View>
@@ -314,6 +315,13 @@ const styles = StyleSheet.create({
   },
   invalidLapPill: {
     backgroundColor: colors.brake,
+  },
+  // Below the track-name corner, on the opposite side from the sector
+  // boxes/speed/lap-time stack so it never crowds or overlaps them.
+  invalidLapPillLeft: {
+    position: 'absolute',
+    top: 50,
+    left: 10,
   },
   flagText: {
     fontFamily: fonts.bodyMedium,
