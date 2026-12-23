@@ -50,6 +50,20 @@ function bestValidLap(laps: LapSummary[]): LapSummary | null {
   return validLaps.reduce((best, lap) => (lap.timeMs < best.timeMs ? lap : best));
 }
 
+// The reply is meant to be read aloud (and shown as plain chat text), so any
+// markdown the model slips in despite the system prompt gets stripped rather
+// than shown/spoken literally (e.g. "**S2**" -> "asterisco asterisco ese dos").
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/^[-*]\s+/gm, '')
+    .replace(/^\d+\.\s+/gm, '')
+    .trim();
+}
+
 // Hermes has native atob/btoa (RN 0.74+); no polyfill needed.
 function base64ToBytes(base64: string): Uint8Array {
   const binary = atob(base64);
@@ -187,10 +201,14 @@ export default function EngineerScreen() {
       setError(true);
       return;
     }
-    setMessages([...nextMessages, { role: 'assistant', content: data.reply }]);
-    appendMessage(sessionUid, 'assistant', data.reply).catch(() => {});
+    // Belt-and-suspenders on top of the system prompt's own "no markdown"
+    // instruction: the reply is read aloud, and a stray "**"/"- " would
+    // otherwise get spoken as "asterisco"/read as a dash.
+    const reply = stripMarkdown(data.reply);
+    setMessages([...nextMessages, { role: 'assistant', content: reply }]);
+    appendMessage(sessionUid, 'assistant', reply).catch(() => {});
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-    speakReply(data.reply);
+    speakReply(reply);
   };
 
   useSpeechRecognitionEvent('result', (event) => {

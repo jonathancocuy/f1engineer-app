@@ -2,7 +2,9 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const MODEL = 'claude-haiku-5-5';
-const MAX_TOKENS = 500;
+// Kept low on purpose: the reply is read aloud over Deepgram TTS, and a long
+// reply there (markdown-formatted ones especially) can take 20s+ to synthesize.
+const MAX_TOKENS = 150;
 const MAX_HISTORY_MESSAGES = 6;
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
@@ -54,7 +56,7 @@ Deno.serve(async (req: Request) => {
       // which can silently leave zero tokens for the visible reply. Not needed
       // for a short radio-style answer over an already-computed lap summary.
       thinking: { type: 'disabled' },
-      system: `Eres un ingeniero de carreras de F1, analizando la sesión completa que ya corrió el piloto, con el detalle de cada vuelta. Responde en el mismo idioma en el que te pregunten, corto y directo, como por radio durante una sesión de simulador. Usa "tú", nunca "vos". Esta es la sesión:\n\n${body.sessionSummary}`,
+      system: `Eres un ingeniero de carreras de F1, hablando por radio con el piloto durante una sesión de simulador, analizando la sesión completa que ya corrió, con el detalle de cada vuelta. Responde en el mismo idioma en el que te pregunten. Muy importante: tu respuesta se lee en voz alta, así que escribe solo texto corrido, sin ningún formato — nada de markdown, sin asteriscos, sin listas con guiones ni numeradas, sin títulos. Como máximo 2 o 3 frases cortas, directas, como una comunicación real de radio en una carrera, nunca una lista estructurada. Usa "tú", nunca "vos". Esta es la sesión:\n\n${body.sessionSummary}`,
       messages: [...history, { role: 'user', content: body.question }],
     }),
   });
