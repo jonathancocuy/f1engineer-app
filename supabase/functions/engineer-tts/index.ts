@@ -2,11 +2,18 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { encodeBase64 } from 'jsr:@std/encoding/base64';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-// Deepgram Aura-2, masculine voices: aquila (es-419, neutral Latin American
-// accent — Deepgram has no Colombian-accented male voice) and orion (en-us).
-const VOICE_MODEL_BY_LANGUAGE: Record<string, string> = {
-  es: 'aura-2-aquila-es',
-  en: 'aura-2-orion-en',
+interface VoiceConfig {
+  model: string;
+  // Flux voices (Deepgram's newer model) are served on /v2/speak, not /v1/speak.
+  apiVersion: 'v1' | 'v2';
+}
+
+// tomas is Flux's Colombian masculine Spanish voice — Aura-2 (v1) has no
+// Colombian male voice, only Flux (v2) does. orion is Aura-2's default male
+// American English voice; English has no Flux equivalent in use here yet.
+const VOICE_BY_LANGUAGE: Record<string, VoiceConfig> = {
+  es: { model: 'flux-tomas-es', apiVersion: 'v2' },
+  en: { model: 'aura-2-orion-en', apiVersion: 'v1' },
 };
 
 interface RequestBody {
@@ -36,9 +43,11 @@ Deno.serve(async (req: Request) => {
   const body: RequestBody = await req.json();
   if (!body.text) return new Response('Missing text', { status: 400 });
 
-  const model = VOICE_MODEL_BY_LANGUAGE[body.language] ?? VOICE_MODEL_BY_LANGUAGE.en;
+  const voice = VOICE_BY_LANGUAGE[body.language] ?? VOICE_BY_LANGUAGE.en;
+  // v1 (Aura) needs encoding=mp3 spelled out; v2 (Flux) batch already defaults to mp3.
+  const encodingParam = voice.apiVersion === 'v1' ? '&encoding=mp3' : '';
 
-  const deepgramResponse = await fetch(`https://api.deepgram.com/v1/speak?model=${model}&encoding=mp3`, {
+  const deepgramResponse = await fetch(`https://api.deepgram.com/${voice.apiVersion}/speak?model=${voice.model}${encodingParam}`, {
     method: 'POST',
     headers: {
       Authorization: `Token ${Deno.env.get('DEEPGRAM_API_KEY') ?? ''}`,
