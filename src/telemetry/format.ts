@@ -33,13 +33,21 @@ export function formatDuration(totalSeconds: number): string {
 
 const DATE_TIME_LOCALE: Record<string, string> = { es: 'es-ES', en: 'en-US' };
 
-/** Formats an ISO date as a long weekday/day/month/year plus 24h time without seconds (e.g. "martes, 2 de enero de 2026, 21:23"). */
-export function formatLongDateTime(iso: string, language: string): string {
+function capitalizeFirst(s: string): string {
+  return s.length > 0 ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
+/** Formats an ISO date as a long, capitalized weekday/day/month/year (e.g. "Martes, 2 de enero de 2026"). */
+export function formatLongDate(iso: string, language: string): string {
   const locale = DATE_TIME_LOCALE[language] ?? DATE_TIME_LOCALE.en;
-  const date = new Date(iso);
-  const datePart = date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const timePart = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
-  return `${datePart}, ${timePart}`;
+  const formatted = new Date(iso).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return capitalizeFirst(formatted);
+}
+
+/** Formats an ISO date's time of day as 24h, no seconds (e.g. "21:23"). */
+export function formatTime24h(iso: string, language: string): string {
+  const locale = DATE_TIME_LOCALE[language] ?? DATE_TIME_LOCALE.en;
+  return new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 /** Formats a gear number as the game does: "R" for reverse, "N" for neutral, otherwise the digit. */

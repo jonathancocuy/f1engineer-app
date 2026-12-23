@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TrackTrace } from '../../components/TrackTrace';
 import { getTrackTrace, listTracks, type TrackSummary } from '../../db/laps';
 import type { Point2D } from '../../telemetry/geometry';
+import { formatLongDate, formatTime24h } from '../../telemetry/format';
 import { getTrackFlag, getTrackName } from '../../telemetry/tracks';
 import { colors, fonts } from '../../theme/colors';
 import { floatingTabBarClearance } from '../../theme/layout';
@@ -48,7 +49,7 @@ export default function HistoryScreen() {
 }
 
 function TrackCard({ track, onPress }: { track: TrackSummary; onPress: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [trace, setTrace] = useState<Point2D[] | null>(null);
 
   useEffect(() => {
@@ -65,16 +66,24 @@ function TrackCard({ track, onPress }: { track: TrackSummary; onPress: () => voi
 
   return (
     <Pressable style={({ pressed }) => [styles.card, pressed && styles.pressed]} onPress={onPress}>
-      <View style={styles.traceBox}>{trace ? <TrackTrace points={trace} size={84} /> : null}</View>
+      <View style={styles.traceBox}>
+        {trace ? <TrackTrace points={trace} size={84} /> : null}
+        {flag ? (
+          <View style={styles.flagBadge}>
+            <Text style={styles.flagEmoji}>{flag}</Text>
+          </View>
+        ) : null}
+      </View>
       <View style={styles.cardText}>
         <Text style={styles.cardTitle} numberOfLines={1}>
-          {flag ? `${flag} ` : ''}
           {getTrackName(t, track.track)}
         </Text>
         <Text style={styles.cardSubtitle}>
           {t('history.sessionsCount', { count: track.sessionCount })} · {t('history.lapsCount', { count: track.lapCount })}
         </Text>
-        <Text style={styles.cardDate}>{new Date(track.date).toLocaleDateString()}</Text>
+        <Text style={styles.cardDate}>
+          {formatLongDate(track.date, i18n.language)}, <Text style={styles.cardTime}>{formatTime24h(track.date, i18n.language)}</Text>
+        </Text>
       </View>
       <Ionicons name="chevron-forward" size={22} color={colors.textMuted} />
     </Pressable>
@@ -124,6 +133,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  flagBadge: {
+    position: 'absolute',
+    bottom: -4,
+    right: -4,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.card,
+    borderWidth: 2,
+    borderColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 4,
+  },
+  flagEmoji: {
+    fontSize: 16,
+  },
   cardText: {
     flex: 1,
   },
@@ -143,5 +173,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textMuted,
     marginTop: 2,
+  },
+  cardTime: {
+    fontFamily: fonts.bodyMedium,
+    color: colors.text,
   },
 });

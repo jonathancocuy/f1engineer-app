@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,12 +7,33 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavGroup, NavRow } from '../../components/NavRow';
 import { TrackTrace } from '../../components/TrackTrace';
 import { getLatestLap } from '../../db/laps';
+import type { Point2D } from '../../telemetry/geometry';
 import { getSnapshot, subscribe } from '../../state/telemetryStore';
-import { formatLapTime, formatLongDateTime } from '../../telemetry/format';
+import { formatLapTime, formatLongDate, formatTime24h } from '../../telemetry/format';
 import { getTrackFlag, getTrackName } from '../../telemetry/tracks';
 import type { CompletedLap } from '../../telemetry/types';
 import { colors, fonts } from '../../theme/colors';
 import { floatingTabBarClearance } from '../../theme/layout';
+
+function HeroTrace({ track, samples }: { track: number; samples: Point2D[] }) {
+  const flag = getTrackFlag(track);
+  return (
+    <View style={styles.heroTraceWrap}>
+      {samples.length >= 2 ? (
+        <TrackTrace points={samples} size={140} />
+      ) : (
+        <View style={styles.heroTracePlaceholder}>
+          <Ionicons name="map-outline" size={36} color={colors.textMuted} />
+        </View>
+      )}
+      {flag ? (
+        <View style={styles.heroFlagBadge}>
+          <Text style={styles.heroFlagEmoji}>{flag}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 export default function PitWallScreen() {
   const router = useRouter();
@@ -44,34 +66,28 @@ export default function PitWallScreen() {
       <View style={styles.summaryCard}>
         {state.track !== -1 ? (
           <>
-            <Text style={styles.heroTrackName}>
-              {getTrackFlag(state.track) ? `${getTrackFlag(state.track)} ` : ''}
-              {getTrackName(t, state.track)}
-            </Text>
-            {state.bestLap ? (
-              <View style={styles.heroTraceWrap}>
-                <TrackTrace points={state.bestLap.samples} size={140} />
-              </View>
-            ) : null}
+            <Text style={styles.heroTrackName}>{getTrackName(t, state.track)}</Text>
+            {state.bestLap ? <HeroTrace track={state.track} samples={state.bestLap.samples} /> : null}
             <Text style={styles.heroTime}>
               {state.bestLap ? formatLapTime(state.bestLap.timeMs) : t('live.noBestLap')}
             </Text>
             {state.bestLap ? (
-              <Text style={styles.heroDate}>{formatLongDateTime(state.bestLap.date, i18n.language)}</Text>
+              <Text style={styles.heroDate}>
+                {formatLongDate(state.bestLap.date, i18n.language)},{' '}
+                <Text style={styles.heroDateTime}>{formatTime24h(state.bestLap.date, i18n.language)}</Text>
+              </Text>
             ) : null}
           </>
         ) : latestLap ? (
           <>
             <Text style={styles.heroKicker}>{t('pitWall.lastLap')}</Text>
-            <Text style={styles.heroTrackName}>
-              {getTrackFlag(latestLap.track) ? `${getTrackFlag(latestLap.track)} ` : ''}
-              {getTrackName(t, latestLap.track)}
-            </Text>
-            <View style={styles.heroTraceWrap}>
-              <TrackTrace points={latestLap.samples} size={140} />
-            </View>
+            <Text style={styles.heroTrackName}>{getTrackName(t, latestLap.track)}</Text>
+            <HeroTrace track={latestLap.track} samples={latestLap.samples} />
             <Text style={styles.heroTime}>{formatLapTime(latestLap.timeMs)}</Text>
-            <Text style={styles.heroDate}>{formatLongDateTime(latestLap.date, i18n.language)}</Text>
+            <Text style={styles.heroDate}>
+              {formatLongDate(latestLap.date, i18n.language)},{' '}
+              <Text style={styles.heroDateTime}>{formatTime24h(latestLap.date, i18n.language)}</Text>
+            </Text>
           </>
         ) : (
           <Text style={styles.summaryMuted}>{t('pitWall.noLapsYet')}</Text>
@@ -135,6 +151,35 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginVertical: 16,
   },
+  heroTracePlaceholder: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroFlagBadge: {
+    position: 'absolute',
+    bottom: 4,
+    right: 4,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.card,
+    borderWidth: 2,
+    borderColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 4,
+  },
+  heroFlagEmoji: {
+    fontSize: 22,
+  },
   heroTime: {
     fontFamily: fonts.numeric,
     fontSize: 36,
@@ -146,5 +191,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textMuted,
     marginTop: 6,
+  },
+  heroDateTime: {
+    fontFamily: fonts.bodyMedium,
+    color: colors.text,
   },
 });

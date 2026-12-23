@@ -4,7 +4,7 @@ import { useCallback, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { listSessionsByTrack, type SessionSummary } from '../db/laps';
-import { formatDuration, formatLongDateTime } from '../telemetry/format';
+import { formatDuration, formatLongDate, formatTime24h } from '../telemetry/format';
 import { getSessionCategory, getSessionCategoryIcon, getSessionCategoryLabel } from '../telemetry/sessionType';
 import { getTrackName } from '../telemetry/tracks';
 import { colors, fonts } from '../theme/colors';
@@ -82,7 +82,9 @@ function SessionRow({ session, onPress }: { session: SessionSummary; onPress: ()
         <Text style={styles.rowSubtitle}>
           {t('history.lapsCount', { count: session.lapCount })} · {formatDuration(session.durationMs / 1000)}
         </Text>
-        <Text style={styles.rowDate}>{formatLongDateTime(session.date, i18n.language)}</Text>
+        <Text style={styles.rowDate}>
+          {formatLongDate(session.date, i18n.language)}, <Text style={styles.rowTime}>{formatTime24h(session.date, i18n.language)}</Text>
+        </Text>
       </View>
       <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
     </Pressable>
@@ -159,5 +161,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textMuted,
     marginTop: 4,
+  },
+  rowTime: {
+    fontFamily: fonts.bodyMedium,
+    color: colors.text,
   },
 });
