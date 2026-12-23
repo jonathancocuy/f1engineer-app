@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Session } from '@supabase/supabase-js';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,19 @@ import { floatingTabBarClearance } from '../../theme/layout';
 
 type LanguageOption = SupportedLanguage | 'auto';
 const OPTIONS: LanguageOption[] = ['auto', ...SUPPORTED_LANGUAGES];
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+function SectionHeader({ icon, color, label }: { icon: IconName; color: string; label: string }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <View style={[styles.sectionIcon, { backgroundColor: color }]}>
+        <Ionicons name={icon} size={14} color={colors.background} />
+      </View>
+      <Text style={styles.sectionLabel}>{label}</Text>
+    </View>
+  );
+}
 
 export default function SettingsScreen() {
   const { t } = useTranslation();
@@ -135,21 +148,21 @@ export default function SettingsScreen() {
     >
       <Text style={styles.largeTitle}>{t('nav.settings')}</Text>
 
-      <Text style={styles.sectionLabel}>{t('settings.accountLabel')}</Text>
+      <SectionHeader icon="person" color={colors.throttle} label={t('settings.accountLabel')} />
       {session ? (
         <View style={styles.group}>
           <View style={[styles.row, styles.divider]}>
             <Text style={styles.rowTitle}>{session.user.email}</Text>
           </View>
           <Pressable onPress={signOut} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-            <Text style={styles.rowTitle}>{t('settings.account.signOut')}</Text>
+            <Text style={styles.destructiveText}>{t('settings.account.signOut')}</Text>
           </Pressable>
         </View>
       ) : (
         <View style={styles.group}>
           <View style={[styles.row, styles.divider]}>
             <TextInput
-              style={styles.relayInput}
+              style={styles.fieldInput}
               value={email}
               onChangeText={setEmail}
               placeholder={t('settings.account.emailPlaceholder')}
@@ -162,7 +175,7 @@ export default function SettingsScreen() {
           </View>
           <View style={[styles.row, styles.divider]}>
             <TextInput
-              style={styles.relayInput}
+              style={styles.fieldInput}
               value={password}
               onChangeText={setPassword}
               placeholder={t('settings.account.passwordPlaceholder')}
@@ -175,7 +188,7 @@ export default function SettingsScreen() {
             />
           </View>
           <Pressable onPress={signIn} style={({ pressed }) => [styles.row, pressed && styles.pressed]} disabled={authBusy}>
-            <Text style={styles.rowTitle}>{t('settings.account.signIn')}</Text>
+            <Text style={styles.primaryText}>{t('settings.account.signIn')}</Text>
           </Pressable>
         </View>
       )}
@@ -183,20 +196,20 @@ export default function SettingsScreen() {
 
       {session ? (
         <>
-          <Text style={styles.sectionLabel}>{t('settings.syncLabel')}</Text>
+          <SectionHeader icon="cloud-done" color={colors.cold} label={t('settings.syncLabel')} />
           <View style={styles.group}>
             <View style={[styles.row, styles.divider]}>
               <Text style={styles.rowTitle}>{t('settings.sync.pending', { count: dirtyCount })}</Text>
             </View>
             <Pressable onPress={syncNow} style={({ pressed }) => [styles.row, pressed && styles.pressed]} disabled={syncBusy}>
-              <Text style={styles.rowTitle}>{t('settings.sync.now')}</Text>
+              <Text style={styles.primaryText}>{t('settings.sync.now')}</Text>
               {syncDone ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
             </Pressable>
           </View>
         </>
       ) : null}
 
-      <Text style={styles.sectionLabel}>{t('settings.languageLabel')}</Text>
+      <SectionHeader icon="globe" color={colors.bestLap} label={t('settings.languageLabel')} />
       <View style={styles.group}>
         {OPTIONS.map((option, index) => (
           <Pressable
@@ -214,11 +227,11 @@ export default function SettingsScreen() {
         ))}
       </View>
 
-      <Text style={styles.sectionLabel}>{t('settings.relayLabel')}</Text>
+      <SectionHeader icon="wifi" color={colors.worsening} label={t('settings.relayLabel')} />
       <View style={styles.group}>
         <View style={[styles.row, styles.divider]}>
           <TextInput
-            style={styles.relayInput}
+            style={styles.fieldInput}
             value={relayHost}
             onChangeText={setRelayHostInput}
             placeholder={t('settings.relay.placeholder')}
@@ -231,16 +244,18 @@ export default function SettingsScreen() {
           />
         </View>
         <Pressable onPress={saveRelayHost} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-          <Text style={styles.rowTitle}>{t('settings.relay.save')}</Text>
+          <Text style={styles.primaryText}>{t('settings.relay.save')}</Text>
           {relaySaved ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
         </Pressable>
       </View>
       <Text style={styles.hint}>{t('settings.relay.hint')}</Text>
 
-      <Text style={styles.sectionLabel}>{t('settings.recordingLabel')}</Text>
+      <SectionHeader icon="radio-button-on" color={colors.brake} label={t('settings.recordingLabel')} />
       <View style={styles.group}>
         <Pressable onPress={toggleRecording} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-          <Text style={styles.rowTitle}>{t(recordingOn ? 'settings.recording.stop' : 'settings.recording.start')}</Text>
+          <Text style={recordingOn ? styles.destructiveText : styles.rowTitle}>
+            {t(recordingOn ? 'settings.recording.stop' : 'settings.recording.start')}
+          </Text>
           <Ionicons name={recordingOn ? 'stop-circle' : 'radio-button-on'} size={22} color={recordingOn ? colors.deltaLosing : colors.textMuted} />
         </Pressable>
       </View>
@@ -269,26 +284,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
   },
-  sectionLabel: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 16,
-    marginTop: 24,
-    marginBottom: 8,
-    textTransform: 'uppercase',
+    marginTop: 28,
+    marginBottom: 10,
+  },
+  sectionIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionLabel: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.text,
   },
   group: {
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 18,
     overflow: 'hidden',
     marginHorizontal: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 48,
+    minHeight: 52,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
@@ -304,7 +332,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.text,
   },
-  relayInput: {
+  primaryText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 16,
+    color: colors.throttle,
+  },
+  destructiveText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 16,
+    color: colors.deltaLosing,
+  },
+  fieldInput: {
     flex: 1,
     fontFamily: fonts.bodyMedium,
     fontSize: 16,

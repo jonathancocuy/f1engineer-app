@@ -317,7 +317,7 @@ export default function EngineerScreen() {
             onPress={toggleListening}
             disabled={busy}
           >
-            <Ionicons name={listening ? 'mic' : 'mic-outline'} size={19} color={listening ? colors.text : colors.textMuted} />
+            <Ionicons name={listening ? 'mic' : 'mic-outline'} size={26} color={listening ? colors.text : colors.textMuted} />
           </Pressable>
           <TextInput
             style={styles.input}
@@ -341,7 +341,7 @@ export default function EngineerScreen() {
             {busy ? (
               <ActivityIndicator color={colors.throttle} size="small" />
             ) : (
-              <Ionicons name="arrow-up" size={18} color={input.trim() ? colors.background : colors.textMuted} />
+              <Ionicons name="arrow-up" size={24} color={input.trim() ? colors.background : colors.textMuted} />
             )}
           </Pressable>
         </View>
@@ -527,9 +527,9 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(238, 241, 246, 0.07)',
   },
   micButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
@@ -549,9 +549,9 @@ const styles = StyleSheet.create({
     maxHeight: 120,
   },
   sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: colors.throttle,
     alignItems: 'center',
     justifyContent: 'center',
