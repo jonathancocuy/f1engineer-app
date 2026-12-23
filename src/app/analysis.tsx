@@ -173,7 +173,8 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   engineerButtonRow: {
-    alignItems: 'center',
+    alignItems: 'flex-end',
+    paddingHorizontal: 16,
     paddingVertical: 14,
     backgroundColor: colors.background,
   },

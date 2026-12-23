@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "f1-engineer",
+    "name": "F1 Engineer",
     "slug": "f1-engineer",
     "version": "1.0.0",
     "orientation": "default",
@@ -27,7 +27,14 @@
       "expo-sqlite",
       "expo-localization",
       "expo-font",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0a0d14",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ],
       [
         "expo-speech-recognition",
         {

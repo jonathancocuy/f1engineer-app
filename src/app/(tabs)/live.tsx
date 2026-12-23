@@ -125,7 +125,10 @@ export default function LiveScreen() {
       </View>
 
       {carStopped && sessionUid ? (
-        <View style={[styles.engineerButtonWrap, { bottom: insets.bottom + 16 }]} pointerEvents="box-none">
+        <View
+          style={[styles.engineerButtonWrap, { bottom: insets.bottom + 16, right: insets.right + 16 }]}
+          pointerEvents="box-none"
+        >
           <AskEngineerButton onPress={() => router.push({ pathname: '/engineer', params: { sessionUid } })} />
         </View>
       ) : null}
@@ -158,6 +161,5 @@ const styles = StyleSheet.create({
   },
   engineerButtonWrap: {
     position: 'absolute',
-    alignSelf: 'center',
   },
 });

@@ -18,6 +18,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appendMessage, listMessages, type ChatMessage } from '../db/engineerChat';
 import { getBestLap, getBestSectors, listLapsBySession, listSessions, type LapSummary } from '../db/laps';
 import { supabase } from '../lib/supabase';
@@ -84,6 +85,7 @@ export default function EngineerScreen() {
   const { sessionUid: sessionUidParam, lapId } = useLocalSearchParams<{ sessionUid?: string; lapId?: string }>();
   const { t, i18n } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const panelWidth = Math.min(440, windowWidth * 0.88);
   const [slideAnim] = useState(() => new Animated.Value(panelWidth));
@@ -309,7 +311,7 @@ export default function EngineerScreen() {
           </Text>
         ) : null}
         {listening ? <Text style={styles.listeningText}>{t('engineer.listening')}</Text> : null}
-        <View style={styles.inputBar}>
+        <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <Pressable
             style={({ pressed }) => [styles.micButton, listening && styles.micButtonActive, pressed && styles.pressed]}
             onPress={toggleListening}
@@ -353,10 +355,9 @@ export default function EngineerScreen() {
       <Animated.View style={[styles.panel, { width: panelWidth, transform: [{ translateX: slideAnim }] }]}>
         <KeyboardAvoidingView
           style={styles.panelInner}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={80}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={styles.header}>
+          <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
             <View style={styles.headerLeft}>
               <View style={styles.headerIcon}>
                 <Ionicons name="radio" size={15} color={colors.background} />
