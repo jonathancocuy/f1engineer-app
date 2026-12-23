@@ -282,7 +282,8 @@
   "engineer": {
     "title": "Engineer",
     "needsSession": "Sign in from Settings to use the engineer.",
-    "placeholder": "Ask the engineer about this lap.",
+    "placeholder": "Ask the engineer about this session.",
+    "noLaps": "No laps in this session yet to go over.",
     "inputPlaceholder": "Type your question...",
     "send": "Send",
     "error": "Couldn't reach the engineer. Try again.",
@@ -291,7 +292,8 @@
     "micError": "Couldn't listen. Try again.",
     "summary": {
       "track": "Track",
-      "lapTime": "Lap time",
+      "sessionType": "Session type",
+      "lap": "Lap {{number}}",
       "sectors": "Sectors",
       "totalDelta": "Total delta vs. best lap",
       "worseningSegments": "Segments where most time was lost"

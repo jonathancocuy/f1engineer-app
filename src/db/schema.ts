@@ -59,6 +59,14 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
       key TEXT PRIMARY KEY NOT NULL,
       value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS engineer_messages (
+      id TEXT PRIMARY KEY NOT NULL,
+      session_uid TEXT NOT NULL,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_engineer_messages_session ON engineer_messages(session_uid);
   `);
   return db;
 }

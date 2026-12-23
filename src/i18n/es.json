@@ -282,7 +282,8 @@
   "engineer": {
     "title": "Ingeniero",
     "needsSession": "Inicia sesión en Ajustes para usar el ingeniero.",
-    "placeholder": "Pregúntale al ingeniero sobre esta vuelta.",
+    "placeholder": "Pregúntale al ingeniero sobre esta sesión.",
+    "noLaps": "Todavía no hay vueltas en esta sesión para analizar.",
     "inputPlaceholder": "Escribe tu pregunta...",
     "send": "Enviar",
     "error": "No se pudo contactar al ingeniero. Prueba de nuevo.",
@@ -291,7 +292,8 @@
     "micError": "No se pudo escuchar. Prueba de nuevo.",
     "summary": {
       "track": "Circuito",
-      "lapTime": "Tiempo de vuelta",
+      "sessionType": "Tipo de sesión",
+      "lap": "Vuelta {{number}}",
       "sectors": "Sectores",
       "totalDelta": "Delta total vs. mejor vuelta",
       "worseningSegments": "Tramos donde más se perdió tiempo"

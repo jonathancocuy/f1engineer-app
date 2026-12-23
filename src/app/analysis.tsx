@@ -111,7 +111,7 @@ export default function AnalysisScreen() {
       ) : null}
       <Pressable
         style={({ pressed }) => [styles.engineerButton, pressed && styles.pressed]}
-        onPress={() => router.push({ pathname: '/engineer', params: { lapId: lap.id } })}
+        onPress={() => router.push({ pathname: '/engineer', params: { sessionUid: lap.sessionUid, lapId: lap.id } })}
       >
         <Text style={styles.engineerButtonText}>{t('analysis.askEngineer')}</Text>
       </Pressable>

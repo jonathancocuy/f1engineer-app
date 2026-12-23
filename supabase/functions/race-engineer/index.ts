@@ -8,7 +8,7 @@ const MAX_HISTORY_MESSAGES = 6;
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
 interface RequestBody {
-  lapSummary: string;
+  sessionSummary: string;
   question: string;
   history?: ChatMessage[];
 }
@@ -33,8 +33,8 @@ Deno.serve(async (req: Request) => {
   if (!ownerUserId || user.id !== ownerUserId) return new Response('Forbidden', { status: 403 });
 
   const body: RequestBody = await req.json();
-  if (!body.lapSummary || !body.question) {
-    return new Response('Missing lapSummary or question', { status: 400 });
+  if (!body.sessionSummary || !body.question) {
+    return new Response('Missing sessionSummary or question', { status: 400 });
   }
 
   // Never trust the client to have trimmed this: re-enforce the cap server-side too.
@@ -54,7 +54,7 @@ Deno.serve(async (req: Request) => {
       // which can silently leave zero tokens for the visible reply. Not needed
       // for a short radio-style answer over an already-computed lap summary.
       thinking: { type: 'disabled' },
-      system: `Eres un ingeniero de carreras de F1, analizando una vuelta específica que ya corrió el piloto. Responde en el mismo idioma en el que te pregunten, corto y directo, como por radio durante una sesión de simulador. Usa "tú", nunca "vos". Esta es la vuelta:\n\n${body.lapSummary}`,
+      system: `Eres un ingeniero de carreras de F1, analizando la sesión completa que ya corrió el piloto, con el detalle de cada vuelta. Responde en el mismo idioma en el que te pregunten, corto y directo, como por radio durante una sesión de simulador. Usa "tú", nunca "vos". Esta es la sesión:\n\n${body.sessionSummary}`,
       messages: [...history, { role: 'user', content: body.question }],
     }),
   });

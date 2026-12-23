@@ -99,6 +99,20 @@ export interface LiveState {
   lapInProgress: boolean;
   /** True once the lap currently in progress has been invalidated by the game (e.g. a track-limits violation), so it shows live instead of only after the lap is saved. */
   currentLapInvalid: boolean;
+  /**
+   * The game's own session UID (as a string), published as soon as a session is
+   * detected — even before any lap of it has been completed and saved — so the
+   * live screen's "Ask engineer" entry point always has a session to open.
+   * '' before any session has been seen.
+   */
+  currentSessionUid: string;
+  /**
+   * True once the car is in the pits/pit area or the garage, read directly from
+   * pitStatus/driverStatus rather than derived from lapInProgress: a lap can, in
+   * some cases, still read as "in progress" for a moment after physically
+   * returning to the pits, which lapInProgress alone would miss.
+   */
+  carStopped: boolean;
   /** Latest telemetry reading, for screens that show it directly (e.g. Telemetría). */
   telemetry: CarTelemetryData;
   /** Latest car status reading (fuel, tyre age, ERS...), for the Carro screen. */
@@ -180,6 +194,8 @@ const initialState: LiveState = {
   sessionLaps: [],
   lapInProgress: false,
   currentLapInvalid: false,
+  currentSessionUid: '',
+  carStopped: true,
   telemetry: INITIAL_TELEMETRY,
   carStatus: null,
   carDamage: null,
@@ -354,6 +370,23 @@ function noopSubscribe(): () => void {
  */
 export function useLiveSnapshot(active: boolean): LiveState {
   return useSyncExternalStore(active ? subscribe : noopSubscribe, getSnapshot);
+}
+
+let engineerAvailability: { carStopped: boolean; sessionUid: string } = { carStopped: true, sessionUid: '' };
+
+/**
+ * Just the two fields the live screen's "Ask engineer" button needs, as a
+ * stable object that only changes identity when one of them actually does —
+ * unlike useLiveSnapshot, this never re-renders on the ~18 Hz publish tick for
+ * every other field (telemetry, samples...) that this button doesn't care about.
+ */
+export function useEngineerAvailability(): { carStopped: boolean; sessionUid: string } {
+  return useSyncExternalStore(subscribe, () => {
+    if (engineerAvailability.carStopped !== snapshot.carStopped || engineerAvailability.sessionUid !== snapshot.currentSessionUid) {
+      engineerAvailability = { carStopped: snapshot.carStopped, sessionUid: snapshot.currentSessionUid };
+    }
+    return engineerAvailability;
+  });
 }
 
 export function setWarning(warning: Warning | null) {
@@ -555,6 +588,7 @@ export function resetSessionIfChanged(uid: bigint) {
     lastLapTimeMs: 0,
     sessionLaps: [],
     lapInProgress: false,
+    currentSessionUid: uid.toString(),
     flagEvent: null,
     safetyCarStatus: 0,
     participants: null,
@@ -602,6 +636,15 @@ export function ingestLap(lap: LapData) {
   }
   latestSector1Ms = lap.sector1TimeMs;
   latestSector2Ms = lap.sector2TimeMs;
+
+  // Read directly off pitStatus/driverStatus (not derived from lapInProgress
+  // below): returning to the pits can leave lapInProgress reading true for a
+  // moment, which would hide the live "Ask engineer" entry point exactly when
+  // it's safe to use it.
+  const carStopped = lap.pitStatus !== 0 || lap.driverStatus === 0;
+  if (carStopped !== state.carStopped) {
+    setState({ carStopped });
+  }
 
   // Only a genuine flying lap counts as "a lap in progress" here: the garage,
   // the pits, the out-lap and the in-lap are all excluded, so the map's

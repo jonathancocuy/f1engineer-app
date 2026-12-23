@@ -54,34 +54,43 @@ export default function SessionScreen() {
   const sessionType = laps?.[0]?.sessionType;
 
   return (
-    <FlatList
-      style={styles.container}
-      data={laps ?? []}
-      keyExtractor={(lap) => lap.id}
-      ListHeaderComponent={
-        track !== undefined && sessionType !== undefined
-          ? () => (
-              <View style={styles.header}>
-                <Text style={styles.headerTitle}>{getTrackName(t, track)}</Text>
-                <Text style={styles.headerSubtitle}>
-                  {getSessionCategoryLabel(t, sessionType)} · {t('history.lapsCount', { count: laps?.length ?? 0 })}
-                </Text>
-              </View>
-            )
-          : undefined
-      }
-      ListEmptyComponent={laps !== null ? <Text style={styles.empty}>{t('history.noLaps')}</Text> : undefined}
-      renderItem={({ item, index }) => (
-        <LapRow
-          lap={item}
-          index={index}
-          categories={sectorCategories.get(item.id) ?? null}
-          t={t}
-          onPress={() => router.push({ pathname: '/analysis', params: { lapId: item.id } })}
-          onLongPress={() => confirmDelete(item)}
-        />
-      )}
-    />
+    <View style={styles.container}>
+      <FlatList
+        data={laps ?? []}
+        keyExtractor={(lap) => lap.id}
+        ListHeaderComponent={
+          track !== undefined && sessionType !== undefined
+            ? () => (
+                <View style={styles.header}>
+                  <Text style={styles.headerTitle}>{getTrackName(t, track)}</Text>
+                  <Text style={styles.headerSubtitle}>
+                    {getSessionCategoryLabel(t, sessionType)} · {t('history.lapsCount', { count: laps?.length ?? 0 })}
+                  </Text>
+                </View>
+              )
+            : undefined
+        }
+        ListEmptyComponent={laps !== null ? <Text style={styles.empty}>{t('history.noLaps')}</Text> : undefined}
+        renderItem={({ item, index }) => (
+          <LapRow
+            lap={item}
+            index={index}
+            categories={sectorCategories.get(item.id) ?? null}
+            t={t}
+            onPress={() => router.push({ pathname: '/analysis', params: { lapId: item.id } })}
+            onLongPress={() => confirmDelete(item)}
+          />
+        )}
+      />
+      {sessionUid ? (
+        <Pressable
+          style={({ pressed }) => [styles.engineerButton, pressed && styles.pressed]}
+          onPress={() => router.push({ pathname: '/engineer', params: { sessionUid } })}
+        >
+          <Text style={styles.engineerButtonText}>{t('analysis.askEngineer')}</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -183,6 +192,16 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  engineerButton: {
+    backgroundColor: colors.card,
+    padding: 16,
+    alignItems: 'center',
+  },
+  engineerButtonText: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.throttle,
   },
   rowText: {
     flex: 1,

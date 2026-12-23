@@ -1,8 +1,12 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
   type NativeScrollEvent,
@@ -15,7 +19,8 @@ import { MapDeltaPanel } from '../../components/panels/MapDeltaPanel';
 import { PositionsPanel } from '../../components/panels/PositionsPanel';
 import { TelemetryPanel } from '../../components/panels/TelemetryPanel';
 import { TyresPanel } from '../../components/panels/TyresPanel';
-import { colors } from '../../theme/colors';
+import { useEngineerAvailability } from '../../state/telemetryStore';
+import { colors, fonts } from '../../theme/colors';
 
 // Content below this point (safe-area top + this strip) is reserved so the
 // per-page content never sits under the page-dots indicator.
@@ -25,8 +30,11 @@ const PAGE_COUNT = 5;
 export default function LiveScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { t } = useTranslation();
+  const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [activePage, setActivePage] = useState(0);
+  const { carStopped, sessionUid } = useEngineerAvailability();
 
   // Keep the pager aligned to the active page across rotation (width changes).
   // +1: the extended pager has a cloned last page before index 0 (see below).
@@ -118,6 +126,18 @@ export default function LiveScreen() {
           </Pressable>
         ))}
       </View>
+
+      {carStopped && sessionUid ? (
+        <View style={[styles.engineerButtonWrap, { bottom: insets.bottom + 16 }]} pointerEvents="box-none">
+          <Pressable
+            style={({ pressed }) => [styles.engineerButton, pressed && styles.engineerButtonPressed]}
+            onPress={() => router.push({ pathname: '/engineer', params: { sessionUid } })}
+          >
+            <Ionicons name="radio-outline" size={18} color={colors.text} />
+            <Text style={styles.engineerButtonText}>{t('analysis.askEngineer')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -144,5 +164,26 @@ const styles = StyleSheet.create({
   },
   dotActive: {
     backgroundColor: colors.text,
+  },
+  engineerButtonWrap: {
+    position: 'absolute',
+    alignSelf: 'center',
+  },
+  engineerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  engineerButtonPressed: {
+    opacity: 0.7,
+  },
+  engineerButtonText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.text,
   },
 });

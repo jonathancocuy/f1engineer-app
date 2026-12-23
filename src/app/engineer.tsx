@@ -1,10 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
-import {
-  ExpoSpeechRecognitionModule,
-  useSpeechRecognitionEvent,
-} from 'expo-speech-recognition';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -18,28 +15,55 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { getBestLap, getBestSectors, getLapById } from '../db/laps';
-import { buildLapSummary } from '../telemetry/engineerSummary';
-import type { CompletedLap } from '../telemetry/types';
+import { appendMessage, listMessages, type ChatMessage } from '../db/engineerChat';
+import { getBestLap, getBestSectors, listLapsBySession, listSessions, type LapSummary } from '../db/laps';
 import { supabase } from '../lib/supabase';
+import { getSnapshot } from '../state/telemetryStore';
+import {
+  buildSessionSummary,
+  createLapSummaryCache,
+  dedupeByLapNumber,
+  parseMentionedLapNumbers,
+} from '../telemetry/engineerSummary';
+import type { CompletedLap } from '../telemetry/types';
 import { colors, fonts } from '../theme/colors';
 
 const MAX_HISTORY_MESSAGES = 6;
+
+// A stable reference (not a fresh [] on every render) so it doesn't itself
+// trigger effects that depend on `laps` by identity.
+const EMPTY_LAPS: LapSummary[] = [];
 
 // Speech recognition/synthesis want a BCP-47 tag; the app's own language
 // setting is just "es"/"en". These are the most broadly supported locale per
 // language on Android's speech services, not necessarily the user's country.
 const SPEECH_LANG: Record<string, string> = { es: 'es-ES', en: 'en-US' };
 
-type ChatMessage = { role: 'user' | 'assistant'; content: string };
+function mostRecentLap(laps: LapSummary[]): LapSummary {
+  return laps.reduce((latest, lap) => (new Date(lap.date) > new Date(latest.date) ? lap : latest));
+}
+
+function bestValidLap(laps: LapSummary[]): LapSummary | null {
+  const validLaps = laps.filter((lap) => lap.valid);
+  if (validLaps.length === 0) return null;
+  return validLaps.reduce((best, lap) => (lap.timeMs < best.timeMs ? lap : best));
+}
 
 export default function EngineerScreen() {
-  const { lapId } = useLocalSearchParams<{ lapId?: string }>();
+  const { sessionUid: sessionUidParam, lapId } = useLocalSearchParams<{ sessionUid?: string; lapId?: string }>();
   const { t, i18n } = useTranslation();
   const [hasSession, setHasSession] = useState<boolean | null>(null);
-  const [lap, setLap] = useState<CompletedLap | null>(null);
-  const [bestLap, setBestLap] = useState<CompletedLap | null>(null);
-  const [bestSectors, setBestSectors] = useState<[number, number, number] | null>(null);
+  // Which session this chat is about, resolved once at mount: the route param,
+  // else the session currently live (even with zero laps saved yet), else (set
+  // below, asynchronously) the most recently saved one. null while that lookup
+  // is still pending; '' once resolved to "no session at all".
+  const [sessionUid, setSessionUid] = useState<string | null>(
+    () => sessionUidParam || getSnapshot().currentSessionUid || null
+  );
+  const [loadedLaps, setLoadedLaps] = useState<LapSummary[] | null>(null);
+  const laps = sessionUid === '' ? EMPTY_LAPS : loadedLaps; // '' never has laps to load
+  const [bestTrackLap, setBestTrackLap] = useState<CompletedLap | null>(null);
+  const [bestTrackSectors, setBestTrackSectors] = useState<[number, number, number] | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,22 +71,31 @@ export default function EngineerScreen() {
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState<'not-allowed' | 'other' | null>(null);
   const listRef = useRef<FlatList>(null);
+  const summaryCacheRef = useRef(createLapSummaryCache());
   const speechLang = SPEECH_LANG[i18n.language] ?? SPEECH_LANG.en;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setHasSession(data.session !== null));
   }, []);
 
+  // Only reached when neither the param nor a live session resolved one synchronously above.
   useEffect(() => {
-    if (!lapId) return;
-    getLapById(lapId).then(setLap);
-  }, [lapId]);
+    if (sessionUid !== null) return;
+    listSessions().then((sessions) => setSessionUid(sessions[0]?.sessionUid ?? ''));
+  }, [sessionUid]);
 
   useEffect(() => {
-    if (!lap) return;
-    getBestLap(lap.track).then(setBestLap);
-    getBestSectors(lap.track).then(setBestSectors);
-  }, [lap]);
+    if (!sessionUid) return; // null (still resolving) or '' (no session at all): nothing to load
+    listLapsBySession(sessionUid).then(setLoadedLaps);
+    listMessages(sessionUid).then(setMessages);
+  }, [sessionUid]);
+
+  useEffect(() => {
+    if (!laps || laps.length === 0) return;
+    const track = laps[0].track;
+    getBestLap(track).then(setBestTrackLap);
+    getBestSectors(track).then(setBestTrackSectors);
+  }, [laps]);
 
   // Stop whatever is in flight (listening or speaking) once the screen is left,
   // so neither keeps running against a chat the user can no longer see.
@@ -75,17 +108,35 @@ export default function EngineerScreen() {
 
   const send = async (questionOverride?: string) => {
     const question = (questionOverride ?? input).trim();
-    if (!question || !lap || busy) return;
+    if (!question || !sessionUid || !laps || laps.length === 0 || busy) return;
     const history = messages.slice(-MAX_HISTORY_MESSAGES);
     const nextMessages: ChatMessage[] = [...messages, { role: 'user', content: question }];
     setMessages(nextMessages);
     setInput('');
     setBusy(true);
     setError(false);
+    appendMessage(sessionUid, 'user', question).catch(() => {});
 
-    const lapSummary = buildLapSummary(t, lap, bestLap, bestSectors);
+    const deduped = dedupeByLapNumber(laps);
+    const detailedLapNumbers = parseMentionedLapNumbers(question);
+    detailedLapNumbers.add(mostRecentLap(laps).lapNumber);
+    const best = bestValidLap(deduped);
+    if (best) detailedLapNumbers.add(best.lapNumber);
+    const preselectedLap = lapId ? laps.find((lap) => lap.id === lapId) : undefined;
+    if (preselectedLap) detailedLapNumbers.add(preselectedLap.lapNumber);
+
+    const sessionSummary = await buildSessionSummary(
+      t,
+      laps[0].track,
+      laps[0].sessionType,
+      laps,
+      bestTrackLap,
+      bestTrackSectors,
+      detailedLapNumbers,
+      summaryCacheRef.current
+    );
     const { data, error: invokeError } = await supabase.functions.invoke<{ reply: string }>('race-engineer', {
-      body: { lapSummary, question, history },
+      body: { sessionSummary, question, history },
     });
     setBusy(false);
 
@@ -94,6 +145,7 @@ export default function EngineerScreen() {
       return;
     }
     setMessages([...nextMessages, { role: 'assistant', content: data.reply }]);
+    appendMessage(sessionUid, 'assistant', data.reply).catch(() => {});
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     Speech.speak(data.reply, { language: speechLang });
   };
@@ -135,7 +187,7 @@ export default function EngineerScreen() {
     );
   }
 
-  if (!lap || hasSession === null) {
+  if (hasSession === null || laps === null) {
     return (
       <View style={styles.container}>
         <ActivityIndicator color={colors.throttle} />
@@ -143,12 +195,27 @@ export default function EngineerScreen() {
     );
   }
 
+  if (laps.length === 0) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.empty}>{t('engineer.noLaps')}</Text>
+      </View>
+    );
+  }
+
+  const preselectedLap = lapId ? laps.find((lap) => lap.id === lapId) : undefined;
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={80}
     >
+      {preselectedLap ? (
+        <View style={styles.preselectedChip}>
+          <Text style={styles.preselectedChipText}>{t('history.lap', { number: preselectedLap.lapNumber })}</Text>
+        </View>
+      ) : null}
       <FlatList
         ref={listRef}
         data={messages}
@@ -207,6 +274,20 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 15,
     padding: 24,
+  },
+  preselectedChip: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  preselectedChipText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 13,
+    color: colors.textMuted,
   },
   messages: {
     padding: 16,
