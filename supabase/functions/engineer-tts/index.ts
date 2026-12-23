@@ -2,11 +2,11 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { encodeBase64 } from 'jsr:@std/encoding/base64';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-// Deepgram Aura-2: celeste is the Colombian-accented Spanish voice; thalia is
-// the default English one used throughout Deepgram's own docs/examples.
+// Deepgram Aura-2, masculine voices: aquila (es-419, neutral Latin American
+// accent — Deepgram has no Colombian-accented male voice) and orion (en-us).
 const VOICE_MODEL_BY_LANGUAGE: Record<string, string> = {
-  es: 'aura-2-celeste-es',
-  en: 'aura-2-thalia-en',
+  es: 'aura-2-aquila-es',
+  en: 'aura-2-orion-en',
 };
 
 interface RequestBody {
