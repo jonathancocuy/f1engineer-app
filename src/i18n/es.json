@@ -21,6 +21,7 @@
   },
   "live": {
     "waitingForTelemetry": "Esperando telemetría...",
+    "waitingBanner": "En vivo está esperando la telemetría. Entra a una partida para verla acá.",
     "noBestLap": "Primera vuelta en esta pista",
     "crashDetected": "¡Choque detectado!",
     "offTrack": "Fuera de pista",

@@ -51,6 +51,11 @@ export default function SessionScreen() {
   const sectorCategories = useMemo(() => classifySectorHistory(laps ?? []), [laps]);
   const track = laps?.[0]?.track;
   const sessionType = laps?.[0]?.sessionType;
+  const fastestLapId = useMemo(() => {
+    const validLaps = (laps ?? []).filter((lap) => lap.valid);
+    if (validLaps.length === 0) return null;
+    return validLaps.reduce((best, lap) => (lap.timeMs < best.timeMs ? lap : best)).id;
+  }, [laps]);
 
   return (
     <View style={styles.container}>
@@ -76,6 +81,7 @@ export default function SessionScreen() {
             lap={item}
             index={index}
             categories={sectorCategories.get(item.id) ?? null}
+            isFastest={item.id === fastestLapId}
             t={t}
             onPress={() => router.push({ pathname: '/analysis', params: { lapId: item.id } })}
             onLongPress={() => confirmDelete(item)}
@@ -96,6 +102,7 @@ function LapRow({
   lap,
   index,
   categories,
+  isFastest,
   t,
   onPress,
   onLongPress,
@@ -103,16 +110,28 @@ function LapRow({
   lap: LapSummary;
   index: number;
   categories: [SectorCategory, SectorCategory, SectorCategory] | null;
+  isFastest: boolean;
   t: TFunction;
   onPress: () => void;
   onLongPress: () => void;
 }) {
+  const lapNumber = lap.lapNumber || index + 1;
   return (
-    <Pressable style={({ pressed }) => [styles.card, pressed && styles.pressed]} onPress={onPress} onLongPress={onLongPress}>
+    <Pressable
+      style={({ pressed }) => [styles.card, isFastest && styles.cardFastest, pressed && styles.pressed]}
+      onPress={onPress}
+      onLongPress={onLongPress}
+    >
       <View style={styles.cardHeader}>
-        <Text style={styles.rowTitle}>{t('history.lap', { number: lap.lapNumber || index + 1 })}</Text>
+        <View style={styles.lapTitleGroup}>
+          <View style={[styles.lapBadge, isFastest && styles.lapBadgeFastest]}>
+            <Text style={[styles.lapBadgeText, isFastest && styles.lapBadgeTextFastest]}>{lapNumber}</Text>
+          </View>
+          <Text style={styles.rowTitle}>{t('history.lap', { number: lapNumber })}</Text>
+          {isFastest ? <Ionicons name="trophy" size={15} color={colors.bestLap} style={styles.trophyIcon} /> : null}
+        </View>
         <View style={styles.rowTrailing}>
-          <Text style={styles.rowTime}>{formatLapTime(lap.timeMs)}</Text>
+          <Text style={[styles.rowTime, isFastest && styles.rowTimeFastest]}>{formatLapTime(lap.timeMs)}</Text>
           {!lap.valid ? (
             <View style={styles.invalidBadge}>
               <Ionicons name="alert-circle" size={12} color={colors.brake} />
@@ -124,7 +143,7 @@ function LapRow({
       {lap.sectorsMs && categories ? (
         <View style={styles.sectorsRow}>
           {lap.sectorsMs.map((sectorMs, i) => (
-            <View key={i} style={styles.sectorBlock}>
+            <View key={i} style={styles.sectorChip}>
               <Text style={styles.sectorLabel}>{`S${i + 1}`}</Text>
               <Text style={[styles.sectorTime, { color: SECTOR_COLOR[categories[i]] }]}>{formatSectorTime(sectorMs)}</Text>
             </View>
@@ -173,6 +192,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(238, 241, 246, 0.06)',
   },
+  cardFastest: {
+    borderColor: colors.bestLap,
+    borderWidth: 1.5,
+  },
   pressed: {
     opacity: 0.7,
   },
@@ -189,6 +212,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  lapTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexShrink: 1,
+  },
+  lapBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lapBadgeFastest: {
+    backgroundColor: colors.bestLap,
+  },
+  lapBadgeText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  lapBadgeTextFastest: {
+    color: colors.background,
+  },
+  trophyIcon: {
+    marginLeft: -2,
+  },
   rowTitle: {
     fontFamily: fonts.bodyMedium,
     fontSize: 18,
@@ -196,11 +247,18 @@ const styles = StyleSheet.create({
   },
   sectorsRow: {
     flexDirection: 'row',
-    marginTop: 14,
+    gap: 8,
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(238, 241, 246, 0.1)',
   },
-  sectorBlock: {
+  sectorChip: {
     flex: 1,
     alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(238, 241, 246, 0.04)',
   },
   sectorLabel: {
     fontFamily: fonts.body,
@@ -222,6 +280,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: colors.text,
     fontVariant: ['tabular-nums'],
+  },
+  rowTimeFastest: {
+    color: colors.bestLap,
   },
   invalidBadge: {
     flexDirection: 'row',

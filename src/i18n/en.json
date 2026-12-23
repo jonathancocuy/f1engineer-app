@@ -21,6 +21,7 @@
   },
   "live": {
     "waitingForTelemetry": "Waiting for telemetry...",
+    "waitingBanner": "Live is waiting for telemetry. Join a session to see it here.",
     "noBestLap": "First lap on this track",
     "crashDetected": "Crash detected!",
     "offTrack": "Off track",

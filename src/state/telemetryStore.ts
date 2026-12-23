@@ -394,6 +394,11 @@ export function useLiveSnapshot(active: boolean): LiveState {
   return useSyncExternalStore(active ? subscribe : noopSubscribe, getSnapshot);
 }
 
+/** Whether a track session is currently detected, for the live screen's own empty state — a plain boolean, so unlike useLiveSnapshot it doesn't re-render on the ~18 Hz publish tick unless this actually flips. */
+export function useHasLiveSession(): boolean {
+  return useSyncExternalStore(subscribe, () => snapshot.track !== -1);
+}
+
 let engineerAvailability: { carStopped: boolean; sessionUid: string } = { carStopped: true, sessionUid: '' };
 
 /**
