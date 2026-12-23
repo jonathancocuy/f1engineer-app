@@ -12,13 +12,19 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StatusBar } from 'react-native';
+import { LogBox, StatusBar } from 'react-native';
 import { applyStoredLanguageOverride } from '../i18n';
 import { syncAll } from '../sync/lapSync';
 import { startTelemetryTransport } from '../telemetry/transport';
 import { colors } from '../theme/colors';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// The tabs group is the Stack's only root screen, so a back gesture with no
+// further history to pop (e.g. the OS edge-swipe on the first tab reached)
+// surfaces this as a dev-only warning instead of just exiting the app, per
+// its own text ("won't be shown in production"). Harmless, just noisy.
+LogBox.ignoreLogs(["The action 'GO_BACK' was not handled by any navigator"]);
 
 export default function RootLayout() {
   const { t } = useTranslation();

@@ -261,12 +261,13 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
+  // Anchored below the speed/gear corner, with intrinsic height (no `bottom`
+  // here) so it can never grow down into the lap-time/invalid/delta stack
+  // pinned at the opposite, bottom-right corner.
   sectorStack: {
     position: 'absolute',
-    top: 0,
-    bottom: 0,
+    top: 90,
     right: 10,
-    justifyContent: 'center',
     gap: 8,
   },
   sectorBox: {
