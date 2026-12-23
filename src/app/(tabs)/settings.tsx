@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { countDirtyLaps } from '../../db/laps';
 import { getLanguageOverride, setLanguageOverride, SUPPORTED_LANGUAGES, type SupportedLanguage } from '../../i18n';
@@ -33,6 +33,7 @@ export default function SettingsScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [selected, setSelected] = useState<LanguageOption>('auto');
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
   const [recordingOn, setRecordingOn] = useState(isRecording);
   const [packetCount, setPacketCount] = useState(0);
   const [savedInfo, setSavedInfo] = useState<{ name: string; count: number } | null>(null);
@@ -211,21 +212,38 @@ export default function SettingsScreen() {
 
       <SectionHeader icon="globe" color={colors.bestLap} label={t('settings.languageLabel')} />
       <View style={styles.group}>
-        {OPTIONS.map((option, index) => (
-          <Pressable
-            key={option}
-            onPress={() => choose(option)}
-            style={({ pressed }) => [
-              styles.row,
-              index < OPTIONS.length - 1 && styles.divider,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.rowTitle}>{t(`settings.language.${option}`)}</Text>
-            {selected === option ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
-          </Pressable>
-        ))}
+        <Pressable
+          onPress={() => setLanguagePickerOpen(true)}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <Text style={styles.rowTitle}>{t(`settings.language.${selected}`)}</Text>
+          <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+        </Pressable>
       </View>
+
+      <Modal visible={languagePickerOpen} transparent animationType="fade" onRequestClose={() => setLanguagePickerOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setLanguagePickerOpen(false)}>
+          <Pressable style={styles.modalCard}>
+            {OPTIONS.map((option, index) => (
+              <Pressable
+                key={option}
+                onPress={() => {
+                  choose(option);
+                  setLanguagePickerOpen(false);
+                }}
+                style={({ pressed }) => [
+                  styles.row,
+                  index < OPTIONS.length - 1 && styles.divider,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.rowTitle}>{t(`settings.language.${option}`)}</Text>
+                {selected === option ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
+              </Pressable>
+            ))}
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <SectionHeader icon="wifi" color={colors.worsening} label={t('settings.relayLabel')} />
       <View style={styles.group}>
@@ -355,5 +373,21 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     paddingHorizontal: 16,
     marginTop: 8,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
   },
 });
