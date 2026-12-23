@@ -19,7 +19,10 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
 
-  const currentLapTimeMs = state.currentSamples.length > 0 ? state.currentSamples[state.currentSamples.length - 1].timeMs : null;
+  const currentLapTimeMs =
+    state.lapInProgress && state.currentSamples.length > 0
+      ? state.currentSamples[state.currentSamples.length - 1].timeMs
+      : null;
 
   const warningText = (() => {
     if (!state.warning) return null;
@@ -123,7 +126,12 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
 
         <View style={[styles.corner, styles.cornerBottomRight]} pointerEvents="none">
           {currentLapTimeMs !== null ? <Text style={styles.lapTimeText}>{formatLapTime(currentLapTimeMs)}</Text> : null}
-          <LiveDelta currentSamples={state.currentSamples} hasBestLap={state.bestLap !== null} />
+          {state.lapInProgress && state.currentLapInvalid ? (
+            <View style={[styles.flagPill, styles.invalidLapPill]}>
+              <Text style={styles.flagText}>{t('history.invalid')}</Text>
+            </View>
+          ) : null}
+          <LiveDelta currentSamples={state.currentSamples} hasBestLap={state.bestLap !== null} lapInProgress={state.lapInProgress} />
         </View>
       </View>
 
@@ -230,6 +238,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 12,
+  },
+  invalidLapPill: {
+    backgroundColor: colors.brake,
   },
   flagText: {
     fontFamily: fonts.bodyMedium,

@@ -13,6 +13,7 @@ import type {
   EventPayload,
   FinalClassificationEntry,
   LapData,
+  LapHistoryEntry,
   LapPositionEntry,
   LivePositionEntry,
   LobbyInfoPacket,
@@ -91,6 +92,13 @@ export interface LiveState {
   lastLapTimeMs: number;
   /** This session's completed laps so far, most recent first (reset on a new session). */
   sessionLaps: SessionLapSummary[];
+  /**
+   * True once a fresh timed lap has started on track; false in the garage or
+   * pits. The lap timer and delta are only shown while this is true.
+   */
+  lapInProgress: boolean;
+  /** True once the lap currently in progress has been invalidated by the game (e.g. a track-limits violation), so it shows live instead of only after the lap is saved. */
+  currentLapInvalid: boolean;
   /** Latest telemetry reading, for screens that show it directly (e.g. Telemetría). */
   telemetry: CarTelemetryData;
   /** Latest car status reading (fuel, tyre age, ERS...), for the Carro screen. */
@@ -170,6 +178,8 @@ const initialState: LiveState = {
   bestLap: null,
   lastLapTimeMs: 0,
   sessionLaps: [],
+  lapInProgress: false,
+  currentLapInvalid: false,
   telemetry: INITIAL_TELEMETRY,
   carStatus: null,
   carDamage: null,
@@ -219,6 +229,7 @@ let flagEventTimer: ReturnType<typeof setTimeout> | null = null;
 let saveQueue: Promise<void> = Promise.resolve();
 function queueSaveLap(lap: CompletedLap): Promise<void> {
   const result = saveQueue.then(() => saveLap(lap)).then(() => {
+    console.log(`[lap] saved to SQLite at ${Date.now()}: lap ${lap.lapNumber}, timeMs=${lap.timeMs}`);
     syncAll().catch(() => {}); // fire-and-forget; no-ops without a session or network
   });
   saveQueue = result.catch(() => {});
@@ -298,7 +309,7 @@ function recomputeHaloPath(samples: LiveSample[]): string {
 // Resets the current lap's samples and everything derived from them (colored
 // path, halo). `extra` lets callers fold in other fields changing at the same time.
 function resetCurrentLap(extra?: Partial<LiveState>) {
-  setState({ currentSamples: [], coloredSegments: [], worseningHaloPath: '', ...extra });
+  setState({ currentSamples: [], coloredSegments: [], worseningHaloPath: '', currentLapInvalid: false, ...extra });
   haloSamplesSinceRecompute = 0;
 }
 
@@ -435,6 +446,60 @@ export function ingestTyreSets(data: TyreSetsData, playerCarIndex: number) {
 export function ingestSessionHistory(data: SessionHistoryData, playerCarIndex: number) {
   if (data.carIndex !== playerCarIndex) return;
   setState({ tyreStints: data.tyreStints });
+  reconcileLapHistory(data.lapHistory);
+}
+
+/**
+ * Session History reports each finished lap independently of the Lap Data
+ * packet's own `currentLapNum` transition that `ingestLap` relies on. Used as
+ * a backup for laps that transition missed entirely — most importantly the
+ * session's very last lap, which has no "next lap" packet to detect it with —
+ * or recorded with a momentarily-stale `lastLapTimeMs` of 0. A no-op once a
+ * lap is already correctly in `sessionLaps`, so it's safe to call every time
+ * Session History arrives (about once a second).
+ */
+function reconcileLapHistory(lapHistory: LapHistoryEntry[]) {
+  for (let i = 0; i < lapHistory.length; i++) {
+    const lapNumber = i + 1;
+    const entry = lapHistory[i];
+    if (entry.lapTimeMs <= 0) continue; // not finished yet, nothing to recover
+
+    const existing = state.sessionLaps.find((lap) => lap.lapNumber === lapNumber);
+    if (existing && existing.timeMs > 0) continue; // already recorded correctly
+
+    console.log(`[lap] recovered from Session History at ${Date.now()}: lap ${lapNumber}, timeMs=${entry.lapTimeMs}`);
+    const sectorsMs: [number, number, number] = [entry.sector1TimeMs, entry.sector2TimeMs, entry.sector3TimeMs];
+    const sectorCategories = sectorsMs.map((sectorMs, idx) =>
+      classifySector(sectorMs, sectorBests[idx], previousLapSectors ? previousLapSectors[idx] : null)
+    ) as [SectorCategory, SectorCategory, SectorCategory];
+    sectorBests = [
+      Math.min(sectorBests[0], sectorsMs[0]),
+      Math.min(sectorBests[1], sectorsMs[1]),
+      Math.min(sectorBests[2], sectorsMs[2]),
+    ];
+    previousLapSectors = sectorsMs;
+
+    const summary: SessionLapSummary = { lapNumber, timeMs: entry.lapTimeMs, valid: entry.valid, sectorsMs, sectorCategories };
+    setState({
+      sessionLaps: existing
+        ? state.sessionLaps.map((lap) => (lap.lapNumber === lapNumber ? summary : lap))
+        : [summary, ...state.sessionLaps],
+    });
+
+    const completedLap: CompletedLap = {
+      id: Crypto.randomUUID(),
+      date: new Date().toISOString(),
+      track: state.track,
+      timeMs: entry.lapTimeMs,
+      valid: entry.valid,
+      sectorsMs,
+      samples: [], // no live trace: recovered from Session History, not the live packet stream
+      sessionUid: sessionUid !== null ? sessionUid.toString() : '',
+      sessionType: state.sessionType,
+      lapNumber,
+    };
+    queueSaveLap(completedLap).catch(() => setWarning({ code: 'db-save-failed' }));
+  }
 }
 
 export function ingestLobbyInfo(data: LobbyInfoPacket) {
@@ -489,6 +554,7 @@ export function resetSessionIfChanged(uid: bigint) {
   resetCurrentLap({
     lastLapTimeMs: 0,
     sessionLaps: [],
+    lapInProgress: false,
     flagEvent: null,
     safetyCarStatus: 0,
     participants: null,
@@ -506,8 +572,24 @@ export function resetSessionIfChanged(uid: bigint) {
   });
 }
 
+// Diagnostics only (bug 1 investigation): logs pitStatus/driverStatus only when
+// either changes, so we can see from real telemetry whether these fields read
+// sensibly (e.g. 4 while driving, 0/2 in the pits) or flicker mid-lap — their
+// byte offsets are a best guess, not yet confirmed against the real game.
+let lastLoggedPitStatus: number | null = null;
+let lastLoggedDriverStatus: number | null = null;
+
 export function ingestLap(lap: LapData) {
+  if (lap.pitStatus !== lastLoggedPitStatus || lap.driverStatus !== lastLoggedDriverStatus) {
+    console.log(
+      `[lap] status changed at ${Date.now()}: pitStatus ${lastLoggedPitStatus} -> ${lap.pitStatus}, driverStatus ${lastLoggedDriverStatus} -> ${lap.driverStatus}, lapDistance=${Math.round(lap.lapDistance)}`
+    );
+    lastLoggedPitStatus = lap.pitStatus;
+    lastLoggedDriverStatus = lap.driverStatus;
+  }
+
   if (currentLapNum !== null && lap.currentLapNum === currentLapNum + 1) {
+    console.log(`[lap] line crossed at ${Date.now()}: lap ${currentLapNum} -> ${lap.currentLapNum}, lastLapTimeMs=${lap.lastLapTimeMs}`);
     finishLap(lap.lastLapTimeMs, latestSector1Ms, latestSector2Ms);
   } else if (currentLapNum !== null && lap.currentLapNum !== currentLapNum) {
     resetCurrentLap();
@@ -515,8 +597,26 @@ export function ingestLap(lap: LapData) {
   }
   currentLapNum = lap.currentLapNum;
   currentLapInvalid = lap.currentLapInvalid;
+  if (lap.currentLapInvalid !== state.currentLapInvalid) {
+    setState({ currentLapInvalid: lap.currentLapInvalid });
+  }
   latestSector1Ms = lap.sector1TimeMs;
   latestSector2Ms = lap.sector2TimeMs;
+
+  // Only a genuine flying lap counts as "a lap in progress" here: the garage,
+  // the pits, the out-lap and the in-lap are all excluded, so the map's
+  // current-lap trace (and the timer/delta tied to the same samples) start
+  // exactly at the start/finish line instead of partway through the out-lap.
+  const onTrack = lap.driverStatus === 1 && lap.pitStatus === 0;
+  if (!onTrack) {
+    if (state.lapInProgress || state.currentSamples.length > 0) {
+      resetCurrentLap({ lapInProgress: false });
+    }
+    return;
+  }
+  if (!state.lapInProgress) {
+    resetCurrentLap({ lapInProgress: true }); // fresh attempt, clean slate
+  }
 
   if (lap.lapDistance < 0) return;
   const point: LapSample = {
@@ -570,6 +670,12 @@ function finishLap(timeMs: number, sector1Ms: number, sector2Ms: number) {
   const complete = samples.length > LAP_COMPLETE_MIN_SAMPLES && samples[0].d < LAP_COMPLETE_START_DISTANCE_M;
   setState({ lastLapTimeMs: timeMs });
 
+  if (!complete || timeMs <= 0) {
+    console.log(
+      `[lap] NOT added to table at ${Date.now()}: complete=${complete}, timeMs=${timeMs}, samples=${samples.length}, firstSampleD=${samples[0]?.d}`
+    );
+  }
+
   if (complete && timeMs > 0) {
     const sectorsMs: [number, number, number] = [sector1Ms, sector2Ms, Math.max(0, timeMs - sector1Ms - sector2Ms)];
     const sectorCategories = sectorsMs.map((sectorMs, i) =>
@@ -584,6 +690,7 @@ function finishLap(timeMs: number, sector1Ms: number, sector2Ms: number) {
 
     const summary: SessionLapSummary = { lapNumber: currentLapNum ?? 0, timeMs, valid: !currentLapInvalid, sectorsMs, sectorCategories };
     setState({ sessionLaps: [summary, ...state.sessionLaps] });
+    console.log(`[lap] table refreshed at ${Date.now()}: lap ${summary.lapNumber}, timeMs=${timeMs}, sectors=${sectorsMs.join(',')}`);
 
     const completedLap: CompletedLap = {
       id: Crypto.randomUUID(),

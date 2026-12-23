@@ -192,6 +192,20 @@ function buildPositions(playerPosition) {
     history.writeUInt8(0, HEADER_SIZE); // carIdx: player
     history.writeUInt8(numLaps, HEADER_SIZE + 1);
     history.writeUInt8(1, HEADER_SIZE + 2); // numTyreStints: one stint so far
+    const lapArrayOffset = HEADER_SIZE + 7;
+    // Each already-finished lap's own time/sectors, as the game reports them
+    // independently of the live Lap Data packet's currentLapNum transition —
+    // this is what lets the app recover a lap whose transition never arrives
+    // (most importantly the session's last lap).
+    for (let i = 0; i < Math.min(numLaps, laps.length); i++) {
+      const completedLap = laps[i];
+      const offset = lapArrayOffset + i * LAP_HISTORY_SIZE;
+      history.writeUInt32LE(completedLap.time, offset + 0);
+      history.writeUInt16LE(completedLap.sectors[0], offset + 4);
+      history.writeUInt16LE(completedLap.sectors[1], offset + 7);
+      history.writeUInt16LE(completedLap.sectors[2], offset + 10);
+      history.writeUInt8(0x01, offset + 13); // valid
+    }
     const stintsOffset = HEADER_SIZE + 7 + LAP_HISTORY_COUNT * LAP_HISTORY_SIZE;
     history.writeUInt8(numLaps, stintsOffset + 0); // endLap: still on this stint
     history.writeUInt8(16, stintsOffset + 1); // actualCompound: soft
@@ -265,9 +279,9 @@ function buildPositions(playerPosition) {
   // the app's crash-detection banner: the front-left wing damage jumps and stays up.
   let frontLeftWingDamage = 0;
 
-  for (let n = 0; n <= laps.length; n++) {
-    const lap = laps[n] || laps[0];
-    const end = n === laps.length ? 1500 : LAP_LENGTH_M;
+  for (let n = 0; n < laps.length; n++) {
+    const lap = laps[n];
+    const end = LAP_LENGTH_M;
     await sendSessionHistory(n);
     await sendLapPositions(n);
     for (let d = 0; d < end; d += 25) {
@@ -345,6 +359,8 @@ function buildPositions(playerPosition) {
       lapPacket.writeUInt16LE(d >= (2 * LAP_LENGTH_M) / 3 ? lap.sectors[1] : 0, HEADER_SIZE + 11);
       lapPacket.writeFloatLE(d, HEADER_SIZE + 20);
       lapPacket.writeUInt8(n + 1, HEADER_SIZE + 33);
+      lapPacket.writeUInt8(0, HEADER_SIZE + 34); // pitStatus: none, driving a normal lap
+      lapPacket.writeUInt8(1, HEADER_SIZE + 44); // driverStatus: flying lap
       const playerPosition = Math.max(1, 5 - n);
       const positions = buildPositions(playerPosition);
       for (let i = 0; i < CARS; i++) {
@@ -393,6 +409,40 @@ function buildPositions(playerPosition) {
     }
     last = lap.time;
   }
+
+  // The session ends here without ever starting a 4th lap, so the last lap
+  // (lap 3) never gets the "next lap" packet ingestLap's own detection relies
+  // on — only Session History reports it finishing. Exercises bug 1's fix.
+  await sendSessionHistory(laps.length);
+  await sendLapPositions(laps.length);
+
+  // Drive back to the garage: speed down to a stop, well away from the last
+  // on-track point (exercises bug 2's stray-line fix) and marked as in the
+  // garage (exercises bug 3's hidden delta/timer and bug 4's discarded lap).
+  console.log('Returning to the garage...');
+  const garagePosition = { x: RADIUS_X + 200, z: RADIUS_Z + 200 };
+  for (let step = 0; step <= 20; step++) {
+    const speed = Math.round(80 * (1 - step / 20));
+
+    const telemetry = packet(6, TELEMETRY_PACKET_SIZE);
+    telemetry.writeUInt16LE(speed, HEADER_SIZE);
+    await out(telemetry);
+
+    const motion = packet(0, MOTION_PACKET_SIZE);
+    motion.writeFloatLE(garagePosition.x, HEADER_SIZE + 0);
+    motion.writeFloatLE(garagePosition.z, HEADER_SIZE + 8);
+    await out(motion);
+
+    const lapPacket = packet(2, LAP_PACKET_SIZE);
+    lapPacket.writeUInt32LE(laps[laps.length - 1].time, HEADER_SIZE); // lastLapTimeMs
+    lapPacket.writeUInt8(laps.length, HEADER_SIZE + 33); // currentLapNum unchanged: no new lap started
+    lapPacket.writeUInt8(2, HEADER_SIZE + 34); // pitStatus: in pit area
+    lapPacket.writeUInt8(0, HEADER_SIZE + 44); // driverStatus: in garage
+    await out(lapPacket);
+
+    await wait(DELAY);
+  }
+  console.log('In the garage.');
 
   await sendFinalClassification(1);
   udp.close();
