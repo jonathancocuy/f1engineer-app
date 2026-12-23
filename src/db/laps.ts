@@ -149,7 +149,10 @@ function toCompletedLap(row: LapRow, samples: LapSample[]): CompletedLap {
 export async function getBestLap(track: number): Promise<CompletedLap | null> {
   const db = await getDatabase();
   const lapRow = await db.getFirstAsync<LapRow>(
-    `SELECT ${LAP_COLUMNS} FROM laps WHERE track = ? AND valid = 1 AND deleted_at IS NULL ORDER BY time_ms ASC LIMIT 1`,
+    `SELECT ${LAP_COLUMNS} FROM laps
+     WHERE track = ? AND valid = 1 AND deleted_at IS NULL
+     ORDER BY (SELECT COUNT(*) FROM lap_samples WHERE lap_id = laps.id) > 0 DESC, time_ms ASC
+     LIMIT 1`,
     track
   );
   if (!lapRow) return null;
@@ -160,7 +163,10 @@ export async function getBestLap(track: number): Promise<CompletedLap | null> {
 export async function getLatestLap(): Promise<CompletedLap | null> {
   const db = await getDatabase();
   const lapRow = await db.getFirstAsync<LapRow>(
-    `SELECT ${LAP_COLUMNS} FROM laps WHERE deleted_at IS NULL ORDER BY date DESC LIMIT 1`
+    `SELECT ${LAP_COLUMNS} FROM laps
+     WHERE deleted_at IS NULL
+     ORDER BY (SELECT COUNT(*) FROM lap_samples WHERE lap_id = laps.id) > 0 DESC, date DESC
+     LIMIT 1`
   );
   if (!lapRow) return null;
   return toCompletedLap(lapRow, await readSamples(db, lapRow.id));
@@ -291,12 +297,16 @@ export async function listTracks(): Promise<TrackSummary[]> {
 export async function getTrackTrace(track: number): Promise<Point2D[]> {
   const db = await getDatabase();
   let lapRow = await db.getFirstAsync<{ id: string }>(
-    'SELECT id FROM laps WHERE track = ? AND valid = 1 AND deleted_at IS NULL ORDER BY time_ms ASC LIMIT 1',
+    `SELECT id FROM laps
+     WHERE track = ? AND valid = 1 AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM lap_samples WHERE lap_id = laps.id)
+     ORDER BY time_ms ASC LIMIT 1`,
     track
   );
   if (!lapRow) {
     lapRow = await db.getFirstAsync<{ id: string }>(
-      'SELECT id FROM laps WHERE track = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1',
+      `SELECT id FROM laps
+       WHERE track = ? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM lap_samples WHERE lap_id = laps.id)
+       ORDER BY date DESC LIMIT 1`,
       track
     );
   }
@@ -323,6 +333,18 @@ export async function getBestSectors(track: number): Promise<[number, number, nu
   );
   if (!row || row.s1 === null || row.s2 === null || row.s3 === null) return null;
   return [row.s1, row.s2, row.s3];
+}
+
+/** Whether a lap for this session_uid + lap_number is already saved (regardless of in-memory state, so it survives an app reload). */
+export async function lapExistsInSession(sessionUid: string, lapNumber: number, track: number): Promise<boolean> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ id: string }>(
+    'SELECT id FROM laps WHERE session_uid = ? AND lap_number = ? AND track = ? AND deleted_at IS NULL LIMIT 1',
+    sessionUid,
+    lapNumber,
+    track
+  );
+  return row !== null;
 }
 
 /** Just a lap's X/Z path, for drawing a small trace (e.g. a Historial row) without its full samples. */

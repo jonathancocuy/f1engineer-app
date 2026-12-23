@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import * as Crypto from 'expo-crypto';
-import { getBestLap, saveLap } from '../db/laps';
+import { getBestLap, lapExistsInSession, saveLap } from '../db/laps';
 import { syncAll } from '../sync/lapSync';
 import { computeDeltaMs, computeWorseningSegments, type LiveSample } from '../telemetry/analysis';
 import { appendColoredPoint, buildColoredSegments, pointsToPath, type ColoredSegment } from '../telemetry/geometry';
@@ -248,6 +248,28 @@ function queueSaveLap(lap: CompletedLap): Promise<void> {
     console.log(`[lap] saved to SQLite at ${Date.now()}: lap ${lap.lapNumber}, timeMs=${lap.timeMs}`);
     syncAll().catch(() => {}); // fire-and-forget; no-ops without a session or network
   });
+  saveQueue = result.catch(() => {});
+  return result;
+}
+
+// reconcileLapHistory's own comment promises it's a no-op once a lap is
+// already saved, but state.sessionLaps resets on every app reload (it's just
+// in-memory), so that in-memory check alone lets a reload re-"recover" an
+// already-saved lap as a sample-less duplicate. Checking the DB too makes
+// that promise hold across reloads, not just within one running session.
+function queueSaveRecoveredLap(lap: CompletedLap): Promise<void> {
+  const result = saveQueue
+    .then(() => (lap.sessionUid ? lapExistsInSession(lap.sessionUid, lap.lapNumber, lap.track) : false))
+    .then((exists) => {
+      if (exists) {
+        console.log(`[lap] recovery skipped at ${Date.now()}, already saved: lap ${lap.lapNumber}, track=${lap.track}`);
+        return;
+      }
+      return saveLap(lap).then(() => {
+        console.log(`[lap] saved to SQLite at ${Date.now()}: lap ${lap.lapNumber}, timeMs=${lap.timeMs}`);
+        syncAll().catch(() => {});
+      });
+    });
   saveQueue = result.catch(() => {});
   return result;
 }
@@ -531,7 +553,7 @@ function reconcileLapHistory(lapHistory: LapHistoryEntry[]) {
       sessionType: state.sessionType,
       lapNumber,
     };
-    queueSaveLap(completedLap).catch(() => setWarning({ code: 'db-save-failed' }));
+    queueSaveRecoveredLap(completedLap).catch(() => setWarning({ code: 'db-save-failed' }));
   }
 }
 
