@@ -219,6 +219,27 @@ type SessionRow = {
 const SESSION_SUMMARY_COLUMNS = `COALESCE(session_uid, id) as session_uid, MIN(track) as track, MIN(session_type) as session_type,
             COUNT(*) as lap_count, MAX(date) as date, SUM(time_ms) as duration_ms`;
 
+/**
+ * laps, with every session_uid + lap_number collapsed to its single best
+ * copy (the one with real samples, if any copy has them; otherwise the most
+ * recently saved one). reconcileLapHistory's own "no-op if already saved"
+ * check only looks at in-memory state, which resets on every app reload, so
+ * a lap "recovered" again after a reload can end up saved a second time as a
+ * sample-less duplicate under the same lap_number — every listing/count that
+ * reads through this, instead of straight from `laps`, no longer shows or
+ * tallies those as separate laps.
+ */
+const DEDUPED_LAPS = `(
+  SELECT * FROM (
+    SELECT *, ROW_NUMBER() OVER (
+      PARTITION BY COALESCE(session_uid, id), COALESCE(lap_number, id)
+      ORDER BY (SELECT COUNT(*) FROM lap_samples WHERE lap_id = laps.id) > 0 DESC, date DESC
+    ) AS rn
+    FROM laps
+    WHERE deleted_at IS NULL
+  ) WHERE rn = 1
+) AS laps`;
+
 function rowToSessionSummary(row: SessionRow): SessionSummary {
   return {
     sessionUid: row.session_uid,
@@ -235,8 +256,7 @@ export async function listSessions(): Promise<SessionSummary[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<SessionRow>(
     `SELECT ${SESSION_SUMMARY_COLUMNS}
-     FROM laps
-     WHERE deleted_at IS NULL
+     FROM ${DEDUPED_LAPS}
      GROUP BY COALESCE(session_uid, id)
      ORDER BY date DESC`
   );
@@ -248,8 +268,8 @@ export async function listSessionsByTrack(track: number): Promise<SessionSummary
   const db = await getDatabase();
   const rows = await db.getAllAsync<SessionRow>(
     `SELECT ${SESSION_SUMMARY_COLUMNS}
-     FROM laps
-     WHERE deleted_at IS NULL AND track = ?
+     FROM ${DEDUPED_LAPS}
+     WHERE track = ?
      GROUP BY COALESCE(session_uid, id)
      ORDER BY date DESC`,
     track
@@ -277,8 +297,7 @@ export async function listTracks(): Promise<TrackSummary[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<TrackRow>(
     `SELECT track, COUNT(DISTINCT COALESCE(session_uid, id)) as session_count, COUNT(*) as lap_count, MAX(date) as date
-     FROM laps
-     WHERE deleted_at IS NULL
+     FROM ${DEDUPED_LAPS}
      GROUP BY track
      ORDER BY date DESC`
   );
@@ -318,7 +337,7 @@ export async function getTrackTrace(track: number): Promise<Point2D[]> {
 export async function listLapsBySession(sessionUid: string): Promise<LapSummary[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<LapRow>(
-    `SELECT ${LAP_COLUMNS} FROM laps WHERE COALESCE(session_uid, id) = ? AND deleted_at IS NULL ORDER BY date ASC`,
+    `SELECT ${LAP_COLUMNS} FROM ${DEDUPED_LAPS} WHERE COALESCE(session_uid, id) = ? ORDER BY date ASC`,
     sessionUid
   );
   return rows.map(rowToLapSummary);
