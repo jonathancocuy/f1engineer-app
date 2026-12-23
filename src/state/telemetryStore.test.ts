@@ -122,6 +122,22 @@ describe('ingestLap — garage/pit gating (bug 4) and lapInProgress (bug 3)', ()
     expect(getSnapshot().currentSamples[0].d).toBe(4);
   });
 
+  it('shows the lap as invalid live, as soon as the game flags it, and clears it on the next lap', () => {
+    freshSession();
+    driveLap1();
+    flush();
+    expect(getSnapshot().currentLapInvalid).toBe(false);
+
+    ingestLap(baseLap({ currentLapNum: 1, currentLapInvalid: true, lapDistance: 115 }));
+    flush();
+    expect(getSnapshot().currentLapInvalid).toBe(true);
+
+    // A new lap number arriving (lap 1 -> 2) resets it for the fresh attempt.
+    ingestLap(baseLap({ currentLapNum: 2, currentLapInvalid: false, lapDistance: 0 }));
+    flush();
+    expect(getSnapshot().currentLapInvalid).toBe(false);
+  });
+
   it('does not keep calling resetCurrentLap on every packet while parked (no-op once already out of progress)', () => {
     freshSession();
     ingestLap(baseLap({ currentLapNum: 1, driverStatus: 0, lapDistance: 0 }));

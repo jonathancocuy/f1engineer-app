@@ -126,6 +126,11 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
 
         <View style={[styles.corner, styles.cornerBottomRight]} pointerEvents="none">
           {currentLapTimeMs !== null ? <Text style={styles.lapTimeText}>{formatLapTime(currentLapTimeMs)}</Text> : null}
+          {state.lapInProgress && state.currentLapInvalid ? (
+            <View style={[styles.flagPill, styles.invalidLapPill]}>
+              <Text style={styles.flagText}>{t('history.invalid')}</Text>
+            </View>
+          ) : null}
           <LiveDelta currentSamples={state.currentSamples} hasBestLap={state.bestLap !== null} lapInProgress={state.lapInProgress} />
         </View>
       </View>
@@ -233,6 +238,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 12,
+  },
+  invalidLapPill: {
+    backgroundColor: colors.brake,
   },
   flagText: {
     fontFamily: fonts.bodyMedium,

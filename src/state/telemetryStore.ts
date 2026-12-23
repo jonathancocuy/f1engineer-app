@@ -97,6 +97,8 @@ export interface LiveState {
    * pits. The lap timer and delta are only shown while this is true.
    */
   lapInProgress: boolean;
+  /** True once the lap currently in progress has been invalidated by the game (e.g. a track-limits violation), so it shows live instead of only after the lap is saved. */
+  currentLapInvalid: boolean;
   /** Latest telemetry reading, for screens that show it directly (e.g. Telemetría). */
   telemetry: CarTelemetryData;
   /** Latest car status reading (fuel, tyre age, ERS...), for the Carro screen. */
@@ -177,6 +179,7 @@ const initialState: LiveState = {
   lastLapTimeMs: 0,
   sessionLaps: [],
   lapInProgress: false,
+  currentLapInvalid: false,
   telemetry: INITIAL_TELEMETRY,
   carStatus: null,
   carDamage: null,
@@ -306,7 +309,7 @@ function recomputeHaloPath(samples: LiveSample[]): string {
 // Resets the current lap's samples and everything derived from them (colored
 // path, halo). `extra` lets callers fold in other fields changing at the same time.
 function resetCurrentLap(extra?: Partial<LiveState>) {
-  setState({ currentSamples: [], coloredSegments: [], worseningHaloPath: '', ...extra });
+  setState({ currentSamples: [], coloredSegments: [], worseningHaloPath: '', currentLapInvalid: false, ...extra });
   haloSamplesSinceRecompute = 0;
 }
 
@@ -594,6 +597,9 @@ export function ingestLap(lap: LapData) {
   }
   currentLapNum = lap.currentLapNum;
   currentLapInvalid = lap.currentLapInvalid;
+  if (lap.currentLapInvalid !== state.currentLapInvalid) {
+    setState({ currentLapInvalid: lap.currentLapInvalid });
+  }
   latestSector1Ms = lap.sector1TimeMs;
   latestSector2Ms = lap.sector2TimeMs;
 
