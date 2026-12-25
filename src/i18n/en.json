@@ -21,6 +21,7 @@
   },
   "live": {
     "waitingForTelemetry": "Waiting for telemetry...",
+    "waitingBanner": "Live is waiting for telemetry. Join a session to see it here.",
     "noBestLap": "First lap on this track",
     "crashDetected": "Crash detected!",
     "offTrack": "Off track",
@@ -88,7 +89,9 @@
     "empty": "No sessions saved yet.",
     "invalid": "Invalid",
     "lapsCount": "{{count}} laps",
+    "sessionsCount": "{{count}} sessions",
     "sessionTitle": "Session",
+    "sessionsTitle": "Sessions",
     "noLaps": "This session has no saved laps.",
     "deleteConfirmTitle": "Delete this lap?",
     "deleteConfirmMessage": "Removed from this device, and from the cloud too if you were syncing.",
@@ -282,7 +285,8 @@
   "engineer": {
     "title": "Engineer",
     "needsSession": "Sign in from Settings to use the engineer.",
-    "placeholder": "Ask the engineer about this lap.",
+    "placeholder": "Ask the engineer about this session.",
+    "noLaps": "No laps in this session yet to go over.",
     "inputPlaceholder": "Type your question...",
     "send": "Send",
     "error": "Couldn't reach the engineer. Try again.",
@@ -291,7 +295,8 @@
     "micError": "Couldn't listen. Try again.",
     "summary": {
       "track": "Track",
-      "lapTime": "Lap time",
+      "sessionType": "Session type",
+      "lap": "Lap {{number}}",
       "sectors": "Sectors",
       "totalDelta": "Total delta vs. best lap",
       "worseningSegments": "Segments where most time was lost"

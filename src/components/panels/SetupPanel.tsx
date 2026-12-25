@@ -44,17 +44,17 @@ export function SetupPanel({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingTop: extraTopPadding, paddingBottom: 32 + extraBottomPadding }}>
-      <StatSection title={t('setup.sectionAero')}>
+      <StatSection title={t('setup.sectionAero')} icon="layers-outline" accentColor={colors.cold}>
         <StatRow label={t('setup.frontWing')} value={String(carSetup.frontWing)} />
         <StatRow label={t('setup.rearWing')} value={String(carSetup.rearWing)} last />
       </StatSection>
 
-      <StatSection title={t('setup.sectionDifferential')}>
+      <StatSection title={t('setup.sectionDifferential')} icon="sync-outline" accentColor={colors.worsening}>
         <StatRow label={t('setup.onThrottle')} value={`${carSetup.onThrottle}%`} />
         <StatRow label={t('setup.offThrottle')} value={`${carSetup.offThrottle}%`} last />
       </StatSection>
 
-      <StatSection title={t('setup.sectionSuspension')}>
+      <StatSection title={t('setup.sectionSuspension')} icon="pulse-outline" accentColor={colors.throttle}>
         <StatRow label={t('setup.frontCamber')} value={`${carSetup.frontCamber.toFixed(2)}°`} />
         <StatRow label={t('setup.rearCamber')} value={`${carSetup.rearCamber.toFixed(2)}°`} />
         <StatRow label={t('setup.frontToe')} value={`${carSetup.frontToe.toFixed(2)}°`} />
@@ -67,13 +67,13 @@ export function SetupPanel({
         <StatRow label={t('setup.rearRideHeight')} value={String(carSetup.rearSuspensionHeight)} last />
       </StatSection>
 
-      <StatSection title={t('setup.sectionBrakes')}>
+      <StatSection title={t('setup.sectionBrakes')} icon="disc-outline" accentColor={colors.brake}>
         <StatRow label={t('setup.brakePressure')} value={`${carSetup.brakePressure}%`} />
         <StatRow label={t('setup.brakeBias')} value={`${carSetup.brakeBias}%`} />
         <StatRow label={t('setup.engineBraking')} value={`${carSetup.engineBraking}%`} last />
       </StatSection>
 
-      <StatSection title={t('setup.sectionTyrePressure')}>
+      <StatSection title={t('setup.sectionTyrePressure')} icon="speedometer-outline" accentColor={colors.cold}>
         <StatRow
           label={t('tyres.wheel.rl')}
           value={`${carSetup.tyresPressure[0].toFixed(1)} psi`}
@@ -97,12 +97,12 @@ export function SetupPanel({
         />
       </StatSection>
 
-      <StatSection title={t('setup.sectionFuel')}>
+      <StatSection title={t('setup.sectionFuel')} icon="water-outline" accentColor={colors.cold}>
         <StatRow label={t('setup.ballast')} value={`${carSetup.ballast} kg`} />
         <StatRow label={t('setup.fuelLoad')} value={`${carSetup.fuelLoad.toFixed(1)} kg`} last />
       </StatSection>
 
-      <StatSection title={t('setup.sectionTyreSets')}>
+      <StatSection title={t('setup.sectionTyreSets')} icon="albums-outline" accentColor={colors.bestLap}>
         {shownTyreSets.length === 0
           ? emptyRow(t('setup.noTyreSets'))
           : shownTyreSets.map((set, index) => (
@@ -116,7 +116,7 @@ export function SetupPanel({
             ))}
       </StatSection>
 
-      <StatSection title={t('setup.sectionStints')}>
+      <StatSection title={t('setup.sectionStints')} icon="timer-outline" accentColor={colors.worsening}>
         {tyreStints.length === 0
           ? emptyRow(t('setup.noStints'))
           : tyreStints.map((stint, index) => (

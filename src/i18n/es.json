@@ -21,6 +21,7 @@
   },
   "live": {
     "waitingForTelemetry": "Esperando telemetría...",
+    "waitingBanner": "En vivo está esperando la telemetría. Entra a una partida para verla acá.",
     "noBestLap": "Primera vuelta en esta pista",
     "crashDetected": "¡Choque detectado!",
     "offTrack": "Fuera de pista",
@@ -88,7 +89,9 @@
     "empty": "Todavía no hay sesiones guardadas.",
     "invalid": "Inválida",
     "lapsCount": "{{count}} vueltas",
+    "sessionsCount": "{{count}} sesiones",
     "sessionTitle": "Sesión",
+    "sessionsTitle": "Sesiones",
     "noLaps": "Esta sesión no tiene vueltas guardadas.",
     "deleteConfirmTitle": "¿Borrar esta vuelta?",
     "deleteConfirmMessage": "Se borra de este dispositivo y, si estabas sincronizando, también de la nube.",
@@ -282,7 +285,8 @@
   "engineer": {
     "title": "Ingeniero",
     "needsSession": "Inicia sesión en Ajustes para usar el ingeniero.",
-    "placeholder": "Pregúntale al ingeniero sobre esta vuelta.",
+    "placeholder": "Pregúntale al ingeniero sobre esta sesión.",
+    "noLaps": "Todavía no hay vueltas en esta sesión para analizar.",
     "inputPlaceholder": "Escribe tu pregunta...",
     "send": "Enviar",
     "error": "No se pudo contactar al ingeniero. Prueba de nuevo.",
@@ -291,7 +295,8 @@
     "micError": "No se pudo escuchar. Prueba de nuevo.",
     "summary": {
       "track": "Circuito",
-      "lapTime": "Tiempo de vuelta",
+      "sessionType": "Tipo de sesión",
+      "lap": "Vuelta {{number}}",
       "sectors": "Sectores",
       "totalDelta": "Delta total vs. mejor vuelta",
       "worseningSegments": "Tramos donde más se perdió tiempo"

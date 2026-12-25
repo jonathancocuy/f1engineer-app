@@ -12,13 +12,19 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StatusBar } from 'react-native';
+import { LogBox, StatusBar } from 'react-native';
 import { applyStoredLanguageOverride } from '../i18n';
 import { syncAll } from '../sync/lapSync';
 import { startTelemetryTransport } from '../telemetry/transport';
 import { colors } from '../theme/colors';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// The tabs group is the Stack's only root screen, so a back gesture with no
+// further history to pop (e.g. the OS edge-swipe on the first tab reached)
+// surfaces this as a dev-only warning instead of just exiting the app, per
+// its own text ("won't be shown in production"). Harmless, just noisy.
+LogBox.ignoreLogs(["The action 'GO_BACK' was not handled by any navigator"]);
 
 export default function RootLayout() {
   const { t } = useTranslation();
@@ -69,12 +75,21 @@ export default function RootLayout() {
         <Stack.Screen name="car" options={{ title: t('nav.car') }} />
         <Stack.Screen name="tyres" options={{ title: t('nav.tyres') }} />
         <Stack.Screen name="positions" options={{ title: t('nav.positions') }} />
+        <Stack.Screen name="track-sessions" options={{ title: t('history.sessionsTitle') }} />
         <Stack.Screen name="session" options={{ title: t('history.sessionTitle') }} />
         <Stack.Screen name="analysis" options={{ title: t('nav.analysis') }} />
         <Stack.Screen name="environment" options={{ title: t('nav.environment') }} />
         <Stack.Screen name="race" options={{ title: t('nav.race') }} />
         <Stack.Screen name="setup" options={{ title: t('nav.setup') }} />
-        <Stack.Screen name="engineer" options={{ title: t('engineer.title') }} />
+        <Stack.Screen
+          name="engineer"
+          options={{
+            headerShown: false,
+            presentation: 'transparentModal',
+            animation: 'fade',
+            contentStyle: { backgroundColor: 'transparent' },
+          }}
+        />
       </Stack>
     </>
   );

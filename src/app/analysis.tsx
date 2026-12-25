@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { AskEngineerButton } from '../components/AskEngineerButton';
 import { TrackMap } from '../components/TrackMap';
 import { getBestLap, getBestSectors, getLapById } from '../db/laps';
 import { computeDeltaMs, computeWorseningSegments, type LiveSample } from '../telemetry/analysis';
@@ -109,12 +110,11 @@ export default function AnalysisScreen() {
           ))}
         </View>
       ) : null}
-      <Pressable
-        style={({ pressed }) => [styles.engineerButton, pressed && styles.pressed]}
-        onPress={() => router.push({ pathname: '/engineer', params: { lapId: lap.id } })}
-      >
-        <Text style={styles.engineerButtonText}>{t('analysis.askEngineer')}</Text>
-      </Pressable>
+      <View style={styles.engineerButtonRow}>
+        <AskEngineerButton
+          onPress={() => router.push({ pathname: '/engineer', params: { sessionUid: lap.sessionUid, lapId: lap.id } })}
+        />
+      </View>
     </View>
   );
 }
@@ -172,17 +172,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontVariant: ['tabular-nums'],
   },
-  engineerButton: {
-    backgroundColor: colors.card,
-    padding: 16,
-    alignItems: 'center',
-  },
-  engineerButtonText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.throttle,
-  },
-  pressed: {
-    opacity: 0.6,
+  engineerButtonRow: {
+    alignItems: 'flex-end',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: colors.background,
   },
 });

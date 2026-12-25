@@ -39,14 +39,14 @@ export function RacePanel({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingTop: extraTopPadding, paddingBottom: 32 + extraBottomPadding }}>
-      <StatSection title={t('race.sectionSession')}>
+      <StatSection title={t('race.sectionSession')} icon="flag-outline" accentColor={colors.throttle}>
         <StatRow label={t('race.totalLaps')} value={String(state.totalLaps)} />
         <StatRow label={t('race.trackLength')} value={`${state.trackLength} m`} />
         <StatRow label={t('race.pitSpeedLimit')} value={`${state.pitSpeedLimit} km/h`} />
         <StatRow label={t('race.sessionTimeLeft')} value={formatDuration(state.sessionTimeLeftS)} last />
       </StatSection>
 
-      <StatSection title={t('race.sectionFlags')}>
+      <StatSection title={t('race.sectionFlags')} icon="alert-circle-outline" accentColor={colors.brake}>
         {state.marshalZones.length === 0 ? (
           <View style={styles.forecastEmptyRow}>
             <Text style={styles.forecastEmptyText}>{t('race.noFlags')}</Text>
@@ -65,7 +65,7 @@ export function RacePanel({
       </StatSection>
 
       {state.timeTrial && (state.timeTrial.playerSessionBest.valid || state.timeTrial.personalBest.valid || state.timeTrial.rival.valid) ? (
-        <StatSection title={t('race.sectionTimeTrial')}>
+        <StatSection title={t('race.sectionTimeTrial')} icon="stopwatch-outline" accentColor={colors.bestLap}>
           <StatRow label={t('race.timeTrialSessionBest')} value={timeTrialValue(state.timeTrial.playerSessionBest)} />
           <StatRow label={t('race.timeTrialPersonalBest')} value={timeTrialValue(state.timeTrial.personalBest)} />
           <StatRow label={t('race.timeTrialRival')} value={timeTrialValue(state.timeTrial.rival)} last />
@@ -73,7 +73,7 @@ export function RacePanel({
       ) : null}
 
       {state.lapPositions.length > 0 ? (
-        <StatSection title={t('race.sectionLapPositions')}>
+        <StatSection title={t('race.sectionLapPositions')} icon="podium-outline" accentColor={colors.worsening}>
           {state.lapPositions.map((entry, index) => (
             <StatRow
               key={entry.lap}
@@ -86,7 +86,7 @@ export function RacePanel({
       ) : null}
 
       {state.lobbyPlayers.length > 0 ? (
-        <StatSection title={t('race.sectionLobby')}>
+        <StatSection title={t('race.sectionLobby')} icon="people-outline" accentColor={colors.cold}>
           {state.lobbyPlayers.map((player, index) => (
             <StatRow
               key={index}

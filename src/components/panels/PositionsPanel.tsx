@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -110,7 +111,12 @@ export function PositionsPanel({
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingTop: 24 + extraTopPadding, paddingBottom: 24 + extraBottomPadding }]}
     >
-      <Text style={styles.title}>{t(isFinal ? 'positions.finalClassification' : 'positions.livePositions')}</Text>
+      <View style={styles.titleRow}>
+        <View style={styles.titleIconBadge}>
+          <Ionicons name={isFinal ? 'trophy-outline' : 'podium-outline'} size={16} color={colors.bestLap} />
+        </View>
+        <Text style={styles.title}>{t(isFinal ? 'positions.finalClassification' : 'positions.livePositions')}</Text>
+      </View>
 
       {!isFinal ? (
         <View style={styles.segmented}>
@@ -134,7 +140,9 @@ export function PositionsPanel({
         <View style={styles.list}>
           {rows.map((row) => (
             <View key={row.carIndex} style={[styles.row, row.isPlayer && styles.rowPlayer]}>
-              <Text style={[styles.position, row.isPlayer && styles.textPlayer]}>{row.position}</Text>
+              <View style={[styles.positionBadge, row.isPlayer && styles.positionBadgePlayer]}>
+                <Text style={[styles.position, row.isPlayer && styles.positionTextPlayer]}>{row.position}</Text>
+              </View>
               <Text style={[styles.name, row.isPlayer && styles.textPlayer]} numberOfLines={1}>
                 {row.name}
               </Text>
@@ -178,11 +186,24 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 16,
+  },
+  titleIconBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   title: {
     fontFamily: fonts.heading,
     fontSize: 22,
     color: colors.text,
-    marginBottom: 16,
   },
   segmented: {
     flexDirection: 'row',
@@ -230,12 +251,25 @@ const styles = StyleSheet.create({
   rowPlayer: {
     backgroundColor: '#ffffff0f',
   },
+  positionBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  positionBadgePlayer: {
+    backgroundColor: colors.deltaGaining,
+  },
   position: {
     fontFamily: fonts.numeric,
-    fontSize: 17,
+    fontSize: 14,
     color: colors.textMuted,
-    width: 28,
     fontVariant: ['tabular-nums'],
+  },
+  positionTextPlayer: {
+    color: colors.background,
   },
   name: {
     fontFamily: fonts.bodyMedium,
