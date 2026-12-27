@@ -1,7 +1,7 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TrackMap } from '../components/TrackMap';
 import { getBestLap, getBestSectors, getLapById } from '../db/laps';
 import { computeDeltaMs, computeWorseningSegments, type LiveSample } from '../telemetry/analysis';
@@ -27,6 +27,7 @@ function formatDeltaTotal(deltaMs: number): string {
 export default function AnalysisScreen() {
   const { lapId } = useLocalSearchParams<{ lapId?: string }>();
   const { t } = useTranslation();
+  const router = useRouter();
   const [lap, setLap] = useState<CompletedLap | null>(null);
   const [bestLap, setBestLap] = useState<CompletedLap | null>(null);
   const [bestSectors, setBestSectors] = useState<[number, number, number] | null>(null);
@@ -108,6 +109,12 @@ export default function AnalysisScreen() {
           ))}
         </View>
       ) : null}
+      <Pressable
+        style={({ pressed }) => [styles.engineerButton, pressed && styles.pressed]}
+        onPress={() => router.push({ pathname: '/engineer', params: { lapId: lap.id } })}
+      >
+        <Text style={styles.engineerButtonText}>{t('analysis.askEngineer')}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -164,5 +171,18 @@ const styles = StyleSheet.create({
     fontFamily: fonts.numeric,
     fontSize: 16,
     fontVariant: ['tabular-nums'],
+  },
+  engineerButton: {
+    backgroundColor: colors.card,
+    padding: 16,
+    alignItems: 'center',
+  },
+  engineerButtonText: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.throttle,
+  },
+  pressed: {
+    opacity: 0.6,
   },
 });
