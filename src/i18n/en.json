@@ -286,6 +286,9 @@
     "inputPlaceholder": "Type your question...",
     "send": "Send",
     "error": "Couldn't reach the engineer. Try again.",
+    "listening": "Listening...",
+    "micPermissionDenied": "No microphone permission. Turn it on in system settings.",
+    "micError": "Couldn't listen. Try again.",
     "summary": {
       "track": "Track",
       "lapTime": "Lap time",
