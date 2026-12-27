@@ -39,6 +39,15 @@ const LAP_COMPLETE_MIN_SAMPLES = 20;
 const LAP_COMPLETE_START_DISTANCE_M = 100;
 const PUBLISH_INTERVAL_MS = 1000 / 18; // publish to React at ~18 Hz; ingestion itself is not throttled
 
+// The real game stops sending UDP telemetry while the player is in the
+// garage, a pause menu, or similar — not a connection problem, but with
+// nothing arriving the live screen would otherwise just sit frozen on
+// whatever it last received (e.g. the lap just before pitting in), which
+// reads as the app being stuck or laggy. This surfaces that as its own
+// warning instead, and clears the moment a packet arrives again.
+const TELEMETRY_STALE_MS = 2500;
+const STALE_CHECK_INTERVAL_MS = 1000;
+
 // How often (in new samples, ~5 m apart) the "losing time" halo is recomputed.
 // It's an O(lap length) scan, so it runs on a slower cadence than the colored
 // path (appended in O(1) per new point) — a few samples of staleness on an
@@ -53,7 +62,8 @@ export type Warning =
   | { code: 'size-mismatch'; packetId: number; size: number }
   | { code: 'db-save-failed' }
   | { code: 'no-relay-host' }
-  | { code: 'relay-unreachable' };
+  | { code: 'relay-unreachable' }
+  | { code: 'telemetry-paused' };
 
 export type FlagEvent =
   | { kind: 'red-flag' }
@@ -227,6 +237,9 @@ let dirty = false;
 let publishTimer: ReturnType<typeof setInterval> | null = null;
 const listeners = new Set<() => void>();
 
+let lastPacketAt = 0;
+let staleCheckTimer: ReturnType<typeof setInterval> | null = null;
+
 let sessionUid: bigint | null = null;
 let currentLapNum: number | null = null;
 let currentLapInvalid = false;
@@ -250,7 +263,6 @@ let flagEventTimer: ReturnType<typeof setTimeout> | null = null;
 let saveQueue: Promise<void> = Promise.resolve();
 function queueSaveLap(lap: CompletedLap): Promise<void> {
   const result = saveQueue.then(() => saveLap(lap)).then(() => {
-    console.log(`[lap] saved to SQLite at ${Date.now()}: lap ${lap.lapNumber}, timeMs=${lap.timeMs}`);
     syncAll().catch(() => {}); // fire-and-forget; no-ops without a session or network
   });
   saveQueue = result.catch(() => {});
@@ -266,12 +278,8 @@ function queueSaveRecoveredLap(lap: CompletedLap): Promise<void> {
   const result = saveQueue
     .then(() => (lap.sessionUid ? lapExistsInSession(lap.sessionUid, lap.lapNumber, lap.track) : false))
     .then((exists) => {
-      if (exists) {
-        console.log(`[lap] recovery skipped at ${Date.now()}, already saved: lap ${lap.lapNumber}, track=${lap.track}`);
-        return;
-      }
+      if (exists) return;
       return saveLap(lap).then(() => {
-        console.log(`[lap] saved to SQLite at ${Date.now()}: lap ${lap.lapNumber}, timeMs=${lap.timeMs}`);
         syncAll().catch(() => {});
       });
     });
@@ -434,6 +442,17 @@ export function setWarning(warning: Warning | null) {
   setState({ warning });
 }
 
+/** Call on every valid packet from the transport, whatever its type — marks telemetry as live and starts the stale-check timer on first use. */
+export function markPacketReceived() {
+  lastPacketAt = Date.now();
+  if (!staleCheckTimer) {
+    staleCheckTimer = setInterval(() => {
+      if (lastPacketAt === 0 || state.warning !== null) return;
+      if (Date.now() - lastPacketAt >= TELEMETRY_STALE_MS) setWarning({ code: 'telemetry-paused' });
+    }, STALE_CHECK_INTERVAL_MS);
+  }
+}
+
 export function ingestSession(session: SessionPacket) {
   setState({
     sessionType: session.sessionType,
@@ -540,7 +559,6 @@ function reconcileLapHistory(lapHistory: LapHistoryEntry[]) {
     const existing = state.sessionLaps.find((lap) => lap.lapNumber === lapNumber);
     if (existing && existing.timeMs > 0) continue; // already recorded correctly
 
-    console.log(`[lap] recovered from Session History at ${Date.now()}: lap ${lapNumber}, timeMs=${entry.lapTimeMs}`);
     const sectorsMs: [number, number, number] = [entry.sector1TimeMs, entry.sector2TimeMs, entry.sector3TimeMs];
     const sectorCategories = sectorsMs.map((sectorMs, idx) =>
       classifySector(sectorMs, sectorBests[idx], previousLapSectors ? previousLapSectors[idx] : null)
@@ -646,24 +664,8 @@ export function resetSessionIfChanged(uid: bigint) {
   });
 }
 
-// Diagnostics only (bug 1 investigation): logs pitStatus/driverStatus only when
-// either changes, so we can see from real telemetry whether these fields read
-// sensibly (e.g. 4 while driving, 0/2 in the pits) or flicker mid-lap — their
-// byte offsets are a best guess, not yet confirmed against the real game.
-let lastLoggedPitStatus: number | null = null;
-let lastLoggedDriverStatus: number | null = null;
-
 export function ingestLap(lap: LapData) {
-  if (lap.pitStatus !== lastLoggedPitStatus || lap.driverStatus !== lastLoggedDriverStatus) {
-    console.log(
-      `[lap] status changed at ${Date.now()}: pitStatus ${lastLoggedPitStatus} -> ${lap.pitStatus}, driverStatus ${lastLoggedDriverStatus} -> ${lap.driverStatus}, lapDistance=${Math.round(lap.lapDistance)}`
-    );
-    lastLoggedPitStatus = lap.pitStatus;
-    lastLoggedDriverStatus = lap.driverStatus;
-  }
-
   if (currentLapNum !== null && lap.currentLapNum === currentLapNum + 1) {
-    console.log(`[lap] line crossed at ${Date.now()}: lap ${currentLapNum} -> ${lap.currentLapNum}, lastLapTimeMs=${lap.lastLapTimeMs}`);
     finishLap(lap.lastLapTimeMs, latestSector1Ms, latestSector2Ms);
   } else if (currentLapNum !== null && lap.currentLapNum !== currentLapNum) {
     resetCurrentLap();
@@ -756,12 +758,6 @@ function finishLap(timeMs: number, sector1Ms: number, sector2Ms: number) {
   const complete = samples.length > LAP_COMPLETE_MIN_SAMPLES && samples[0].d < LAP_COMPLETE_START_DISTANCE_M;
   setState({ lastLapTimeMs: timeMs });
 
-  if (!complete || timeMs <= 0) {
-    console.log(
-      `[lap] NOT added to table at ${Date.now()}: complete=${complete}, timeMs=${timeMs}, samples=${samples.length}, firstSampleD=${samples[0]?.d}`
-    );
-  }
-
   if (complete && timeMs > 0) {
     const sectorsMs: [number, number, number] = [sector1Ms, sector2Ms, Math.max(0, timeMs - sector1Ms - sector2Ms)];
     const sectorCategories = sectorsMs.map((sectorMs, i) =>
@@ -776,7 +772,6 @@ function finishLap(timeMs: number, sector1Ms: number, sector2Ms: number) {
 
     const summary: SessionLapSummary = { lapNumber: currentLapNum ?? 0, timeMs, valid: !currentLapInvalid, sectorsMs, sectorCategories };
     setState({ sessionLaps: [summary, ...state.sessionLaps] });
-    console.log(`[lap] table refreshed at ${Date.now()}: lap ${summary.lapNumber}, timeMs=${timeMs}, sectors=${sectorsMs.join(',')}`);
 
     const completedLap: CompletedLap = {
       id: Crypto.randomUUID(),

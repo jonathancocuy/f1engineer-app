@@ -25,6 +25,20 @@ const { WebSocketServer } = require('ws');
 const UDP_PORT = Number(process.env.UDP_PORT) || 20777;
 const WS_PORT = Number(process.env.WS_PORT) || 20778;
 const FLUSH_INTERVAL_MS = 1000 / 20;
+// A batch is normally well under 1 KB; a few ticks' worth of slack absorbs
+// a brief stall without letting a longer one turn into an unbounded backlog.
+const MAX_BUFFERED_BYTES = 8192;
+// The game stops sending some packet types (e.g. Session History) during
+// loading/results screens between sessions, but keeps sending others (e.g.
+// Session) with the new session's own identity. Without this, a type the
+// game paused would sit in latestByType forever and keep getting resent
+// every tick alongside the new session's fresh packets — the app would see
+// old and new session data interleaved in the same batch and thrash between
+// them (reconcileLapHistory kept re-"recovering" and re-discarding a
+// finished session's laps for minutes, exactly the still-laggy report this
+// was chasing). Dropping a type once it's gone quiet makes a stale entry
+// disappear from the batch instead of lingering indefinitely.
+const STALE_PACKET_MS = 3000;
 
 // Keep in sync with src/telemetry/packets.ts's PacketId enum: only forward
 // what the app actually reads.
@@ -42,7 +56,7 @@ udp.on('message', (buf) => {
   if (packetId === EVENT_PACKET_ID) {
     pendingEvents.push(buf);
   } else {
-    latestByType.set(packetId, buf);
+    latestByType.set(packetId, { buf, receivedAt: Date.now() });
   }
 });
 udp.on('error', (err) => console.error('UDP error:', err.message));
@@ -57,8 +71,16 @@ wss.on('connection', (socket, req) => {
 wss.on('error', (err) => console.error('WebSocket error:', err.message));
 
 setInterval(() => {
-  const buffers = [...latestByType.values(), ...pendingEvents];
-  latestByType.clear();
+  const now = Date.now();
+  const buffers = [];
+  for (const [packetId, entry] of latestByType) {
+    if (now - entry.receivedAt > STALE_PACKET_MS) {
+      latestByType.delete(packetId);
+      continue;
+    }
+    buffers.push(entry.buf);
+  }
+  buffers.push(...pendingEvents);
   pendingEvents = [];
   if (buffers.length === 0 || wss.clients.size === 0) return;
 
@@ -74,6 +96,17 @@ setInterval(() => {
   }
 
   for (const client of wss.clients) {
-    if (client.readyState === client.OPEN) client.send(batch);
+    if (client.readyState !== client.OPEN) continue;
+    // A brief Wi-Fi hiccup on the tablet's end doesn't close the socket, just
+    // slows how fast it can drain — ws just queues sends like this one in
+    // memory regardless, so without this check a long enough hiccup silently
+    // builds an ever-growing backlog of stale batches. The app would then
+    // look frozen for as long as the hiccup lasted, then suddenly replay the
+    // whole backlog once the link recovered, which looks like exactly that:
+    // stale data that doesn't update, followed by a sudden catch-up. Dropping
+    // a batch while already backed up keeps that queue from growing instead,
+    // so once the link does recover, the next tick's batch is current again.
+    if (client.bufferedAmount > MAX_BUFFERED_BYTES) continue;
+    client.send(batch);
   }
 }, FLUSH_INTERVAL_MS);
