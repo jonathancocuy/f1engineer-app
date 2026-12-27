@@ -63,6 +63,23 @@ export function categorize(throttle: number, brake: number): SegmentColor {
   return 'neutral';
 }
 
+// Consecutive live samples are ~5 m apart (SAMPLE_DISTANCE_M in telemetryStore);
+// anything much further than that in one step is a teleport (returning to the
+// garage, a flashback) rather than driving, and must not be drawn as a line.
+const POSITION_JUMP_THRESHOLD_M = 50;
+
+function isPositionJump(a: Point2D, b: Point2D): boolean {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  return dx * dx + dz * dz > POSITION_JUMP_THRESHOLD_M * POSITION_JUMP_THRESHOLD_M;
+}
+
+function lastPoint(segments: ColoredSegment[]): Point2D | null {
+  const segment = segments[segments.length - 1];
+  if (!segment || segment.points.length === 0) return null;
+  return segment.points[segment.points.length - 1];
+}
+
 /**
  * Appends one point to `segments` in place, starting a new segment when the
  * throttle/brake category changes. Consecutive segments share their boundary
@@ -70,6 +87,9 @@ export function categorize(throttle: number, brake: number): SegmentColor {
  * incrementally (not rebuilt from `points`), so appending stays O(1) regardless
  * of how long the lap or the segment has grown — this is what lets the live
  * track map redraw cheaply every publish tick instead of rebuilding history.
+ *
+ * A large jump from the previous point starts a fresh segment with no `L`
+ * back to it, so a teleport doesn't draw a stray line across the track.
  */
 export function appendColoredPoint(
   segments: ColoredSegment[],
@@ -78,6 +98,12 @@ export function appendColoredPoint(
   brake: number
 ): void {
   const color = categorize(throttle, brake);
+  const previous = lastPoint(segments);
+  if (previous && isPositionJump(previous, point)) {
+    segments.push({ color, points: [point], d: `M ${point.x} ${point.z}` });
+    return;
+  }
+
   const current = segments[segments.length - 1];
   if (current && current.color === color) {
     current.points.push(point);

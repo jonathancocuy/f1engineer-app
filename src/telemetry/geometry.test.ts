@@ -103,6 +103,29 @@ describe('appendColoredPoint / buildColoredSegments', () => {
     expect(segments[1].d).toBe('M 3 4');
   });
 
+  it('breaks the line on a large position jump instead of drawing a straight connector', () => {
+    const segments: ColoredSegment[] = [];
+    appendColoredPoint(segments, { x: 0, z: 0 }, 1, 0);
+    appendColoredPoint(segments, { x: 5, z: 0 }, 1, 0); // normal ~5 m step
+    // Teleport back to the garage: far from the previous point, same category.
+    appendColoredPoint(segments, { x: 500, z: 500 }, 1, 0);
+
+    expect(segments).toHaveLength(2);
+    expect(segments[0].d).toBe('M 0 0 L 5 0'); // no L to the teleported point
+    expect(segments[1].d).toBe('M 500 500');
+    expect(segments[1].points).toEqual([{ x: 500, z: 500 }]); // no shared boundary point either
+  });
+
+  it('does not break the line for an ordinary small step between samples', () => {
+    const segments: ColoredSegment[] = [];
+    appendColoredPoint(segments, { x: 0, z: 0 }, 1, 0);
+    appendColoredPoint(segments, { x: 5, z: 0 }, 1, 0);
+    appendColoredPoint(segments, { x: 10, z: 0 }, 1, 0);
+
+    expect(segments).toHaveLength(1);
+    expect(segments[0].d).toBe('M 0 0 L 5 0 L 10 0');
+  });
+
   it('produces the same result whether built incrementally or in one batch', () => {
     const samples = [
       { x: 0, z: 0, throttle: 1, brake: 0 },

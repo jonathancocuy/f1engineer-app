@@ -212,6 +212,10 @@ export interface LapData {
   lapDistance: number;
   currentLapNum: number;
   currentLapInvalid: boolean;
+  /** 0 = none, 1 = pitting, 2 = in pit area. Confirmed against the real game (garage return). */
+  pitStatus: number;
+  /** 0 = in garage, 1 = flying lap, 2 = in lap, 3 = out lap, 4 = on track. 0, 1 and 3 confirmed against the real game. */
+  driverStatus: number;
 }
 
 /** Current race standing for one car, read from the Lap packet. */
@@ -328,12 +332,27 @@ export interface TyreStintEntry {
   visualCompound: number;
 }
 
+/**
+ * One already-finished lap, read from the Session History packet's lap array.
+ * Populated by the game shortly after each lap, independently of the Lap Data
+ * packet's own `currentLapNum` transition — used as a backup for laps that
+ * transition detection missed (the session's last lap, or a momentary 0 time).
+ */
+export interface LapHistoryEntry {
+  lapTimeMs: number;
+  sector1TimeMs: number;
+  sector2TimeMs: number;
+  sector3TimeMs: number;
+  valid: boolean;
+}
+
 export interface SessionHistoryData {
   carIndex: number;
   numLaps: number;
   numTyreStints: number;
   bestLapTimeLapNum: number;
   tyreStints: TyreStintEntry[];
+  lapHistory: LapHistoryEntry[];
 }
 
 /** One lobby player, read from the Lobby Info packet (only populated pre-race, in an online lobby). */
@@ -569,6 +588,8 @@ export function readLapData(buf: Uint8Array | Buffer, playerCarIndex: number): L
     lapDistance: view.getFloat32(offset + 20, true),
     currentLapNum: view.getUint8(offset + 33),
     currentLapInvalid: view.getUint8(offset + 37) === 1,
+    pitStatus: view.getUint8(offset + 34),
+    driverStatus: view.getUint8(offset + 44),
   };
 }
 
@@ -745,8 +766,10 @@ export function readTyreSetsData(buf: Uint8Array | Buffer): TyreSetsData {
 export function readSessionHistoryData(buf: Uint8Array | Buffer): SessionHistoryData {
   const view = toDataView(buf);
   const carIndex = view.getUint8(HEADER_SIZE);
+  const numLaps = view.getUint8(HEADER_SIZE + 1);
   const numTyreStints = view.getUint8(HEADER_SIZE + 2);
-  const tyreStintsOffset = HEADER_SIZE + SESSION_HISTORY_HEADER_FIELDS_SIZE + SESSION_HISTORY_LAP_ARRAY_SIZE;
+  const lapArrayOffset = HEADER_SIZE + SESSION_HISTORY_HEADER_FIELDS_SIZE;
+  const tyreStintsOffset = lapArrayOffset + SESSION_HISTORY_LAP_ARRAY_SIZE;
   const tyreStints: TyreStintEntry[] = [];
   for (let i = 0; i < Math.min(numTyreStints, TYRE_STINT_HISTORY_COUNT); i++) {
     const offset = tyreStintsOffset + i * TYRE_STINT_HISTORY_SIZE;
@@ -756,12 +779,24 @@ export function readSessionHistoryData(buf: Uint8Array | Buffer): SessionHistory
       visualCompound: view.getUint8(offset + 2),
     });
   }
+  const lapHistory: LapHistoryEntry[] = [];
+  for (let i = 0; i < Math.min(numLaps, LAP_HISTORY_COUNT); i++) {
+    const offset = lapArrayOffset + i * LAP_HISTORY_SIZE;
+    lapHistory.push({
+      lapTimeMs: view.getUint32(offset + 0, true),
+      sector1TimeMs: view.getUint16(offset + 4, true) + view.getUint8(offset + 6) * 60000,
+      sector2TimeMs: view.getUint16(offset + 7, true) + view.getUint8(offset + 9) * 60000,
+      sector3TimeMs: view.getUint16(offset + 10, true) + view.getUint8(offset + 12) * 60000,
+      valid: (view.getUint8(offset + 13) & 0x01) !== 0,
+    });
+  }
   return {
     carIndex,
-    numLaps: view.getUint8(HEADER_SIZE + 1),
+    numLaps,
     numTyreStints,
     bestLapTimeLapNum: view.getUint8(HEADER_SIZE + 3),
     tyreStints,
+    lapHistory,
   };
 }
 
