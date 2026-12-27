@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatLapTime, formatSectorTime } from '../telemetry/format';
@@ -29,7 +30,10 @@ function LapRow({ lap }: { lap: SessionLapSummary }) {
           {formatSectorTime(sectorMs)}
         </Text>
       ))}
-      <Text style={[styles.time, styles.timeCell, !lap.valid && styles.invalid]}>{formatLapTime(lap.timeMs)}</Text>
+      <View style={styles.timeCell}>
+        {!lap.valid ? <Ionicons name="alert-circle" size={14} color={colors.brake} style={styles.invalidIcon} /> : null}
+        <Text style={[styles.time, !lap.valid && styles.invalid]}>{formatLapTime(lap.timeMs)}</Text>
+      </View>
     </View>
   );
 }
@@ -105,6 +109,13 @@ const styles = StyleSheet.create({
   timeCell: {
     width: 92,
     textAlign: 'right',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
+  invalidIcon: {
+    marginBottom: -1,
   },
   headerCell: {
     fontFamily: fonts.body,

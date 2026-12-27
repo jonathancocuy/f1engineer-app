@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Session } from '@supabase/supabase-js';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { countDirtyLaps } from '../../db/laps';
 import { getLanguageOverride, setLanguageOverride, SUPPORTED_LANGUAGES, type SupportedLanguage } from '../../i18n';
@@ -16,16 +16,31 @@ import { floatingTabBarClearance } from '../../theme/layout';
 type LanguageOption = SupportedLanguage | 'auto';
 const OPTIONS: LanguageOption[] = ['auto', ...SUPPORTED_LANGUAGES];
 
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+function SectionHeader({ icon, color, label }: { icon: IconName; color: string; label: string }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <View style={[styles.sectionIcon, { backgroundColor: color }]}>
+        <Ionicons name={icon} size={14} color={colors.background} />
+      </View>
+      <Text style={styles.sectionLabel}>{label}</Text>
+    </View>
+  );
+}
+
 export default function SettingsScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [selected, setSelected] = useState<LanguageOption>('auto');
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
   const [recordingOn, setRecordingOn] = useState(isRecording);
   const [packetCount, setPacketCount] = useState(0);
   const [savedInfo, setSavedInfo] = useState<{ name: string; count: number } | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [relayHost, setRelayHostInput] = useState('');
-  const [relaySaved, setRelaySaved] = useState(false);
+  const [savedRelayHost, setSavedRelayHost] = useState('');
+  const [relayEditing, setRelayEditing] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,8 +55,13 @@ export default function SettingsScreen() {
   }, []);
 
   useEffect(() => {
-    getRelayHost().then((host) => setRelayHostInput(host ?? ''));
+    getRelayHost().then((host) => {
+      setRelayHostInput(host ?? '');
+      setSavedRelayHost(host ?? '');
+    });
   }, []);
+
+  const relayDirty = relayHost !== savedRelayHost;
 
   const refreshDirtyCount = () => {
     countDirtyLaps().then(setDirtyCount);
@@ -95,8 +115,9 @@ export default function SettingsScreen() {
   const saveRelayHost = async () => {
     const trimmed = relayHost.trim();
     await setRelayHost(trimmed || null);
-    setRelaySaved(true);
-    setTimeout(() => setRelaySaved(false), 2000);
+    setSavedRelayHost(trimmed);
+    setRelayHostInput(trimmed);
+    setRelayEditing(false);
   };
 
   const signIn = async () => {
@@ -135,21 +156,21 @@ export default function SettingsScreen() {
     >
       <Text style={styles.largeTitle}>{t('nav.settings')}</Text>
 
-      <Text style={styles.sectionLabel}>{t('settings.accountLabel')}</Text>
+      <SectionHeader icon="person" color={colors.throttle} label={t('settings.accountLabel')} />
       {session ? (
         <View style={styles.group}>
-          <View style={[styles.row, styles.divider]}>
+          <View style={styles.row}>
             <Text style={styles.rowTitle}>{session.user.email}</Text>
+            <Pressable onPress={signOut} hitSlop={8}>
+              <Ionicons name="log-out-outline" size={20} color={colors.deltaLosing} />
+            </Pressable>
           </View>
-          <Pressable onPress={signOut} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-            <Text style={styles.rowTitle}>{t('settings.account.signOut')}</Text>
-          </Pressable>
         </View>
       ) : (
         <View style={styles.group}>
           <View style={[styles.row, styles.divider]}>
             <TextInput
-              style={styles.relayInput}
+              style={styles.fieldInput}
               value={email}
               onChangeText={setEmail}
               placeholder={t('settings.account.emailPlaceholder')}
@@ -160,9 +181,9 @@ export default function SettingsScreen() {
               returnKeyType="next"
             />
           </View>
-          <View style={[styles.row, styles.divider]}>
+          <View style={styles.row}>
             <TextInput
-              style={styles.relayInput}
+              style={styles.fieldInput}
               value={password}
               onChangeText={setPassword}
               placeholder={t('settings.account.passwordPlaceholder')}
@@ -173,74 +194,111 @@ export default function SettingsScreen() {
               returnKeyType="done"
               onSubmitEditing={signIn}
             />
+            <Pressable onPress={signIn} disabled={authBusy || !email.trim() || !password} hitSlop={8}>
+              {authBusy ? (
+                <ActivityIndicator color={colors.throttle} size="small" />
+              ) : (
+                <Ionicons name="arrow-forward-circle" size={24} color={email.trim() && password ? colors.throttle : colors.textMuted} />
+              )}
+            </Pressable>
           </View>
-          <Pressable onPress={signIn} style={({ pressed }) => [styles.row, pressed && styles.pressed]} disabled={authBusy}>
-            <Text style={styles.rowTitle}>{t('settings.account.signIn')}</Text>
-          </Pressable>
         </View>
       )}
       {authError ? <Text style={styles.hint}>{t('settings.account.signInError')}</Text> : null}
 
       {session ? (
         <>
-          <Text style={styles.sectionLabel}>{t('settings.syncLabel')}</Text>
+          <SectionHeader icon="cloud-done" color={colors.cold} label={t('settings.syncLabel')} />
           <View style={styles.group}>
-            <View style={[styles.row, styles.divider]}>
+            <View style={styles.row}>
               <Text style={styles.rowTitle}>{t('settings.sync.pending', { count: dirtyCount })}</Text>
+              <Pressable onPress={syncNow} disabled={syncBusy} hitSlop={8}>
+                {syncBusy ? (
+                  <ActivityIndicator color={colors.throttle} size="small" />
+                ) : syncDone ? (
+                  <Ionicons name="checkmark-circle" size={22} color={colors.throttle} />
+                ) : (
+                  <Ionicons name="sync" size={20} color={colors.throttle} />
+                )}
+              </Pressable>
             </View>
-            <Pressable onPress={syncNow} style={({ pressed }) => [styles.row, pressed && styles.pressed]} disabled={syncBusy}>
-              <Text style={styles.rowTitle}>{t('settings.sync.now')}</Text>
-              {syncDone ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
-            </Pressable>
           </View>
         </>
       ) : null}
 
-      <Text style={styles.sectionLabel}>{t('settings.languageLabel')}</Text>
+      <SectionHeader icon="globe" color={colors.bestLap} label={t('settings.languageLabel')} />
       <View style={styles.group}>
-        {OPTIONS.map((option, index) => (
-          <Pressable
-            key={option}
-            onPress={() => choose(option)}
-            style={({ pressed }) => [
-              styles.row,
-              index < OPTIONS.length - 1 && styles.divider,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.rowTitle}>{t(`settings.language.${option}`)}</Text>
-            {selected === option ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
-          </Pressable>
-        ))}
+        <Pressable
+          onPress={() => setLanguagePickerOpen(true)}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <Text style={styles.rowTitle}>{t(`settings.language.${selected}`)}</Text>
+          <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+        </Pressable>
       </View>
 
-      <Text style={styles.sectionLabel}>{t('settings.relayLabel')}</Text>
+      <Modal visible={languagePickerOpen} transparent animationType="fade" onRequestClose={() => setLanguagePickerOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setLanguagePickerOpen(false)}>
+          <Pressable style={styles.modalCard}>
+            {OPTIONS.map((option, index) => (
+              <Pressable
+                key={option}
+                onPress={() => {
+                  choose(option);
+                  setLanguagePickerOpen(false);
+                }}
+                style={({ pressed }) => [
+                  styles.row,
+                  index < OPTIONS.length - 1 && styles.divider,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.rowTitle}>{t(`settings.language.${option}`)}</Text>
+                {selected === option ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
+              </Pressable>
+            ))}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <SectionHeader icon="wifi" color={colors.worsening} label={t('settings.relayLabel')} />
       <View style={styles.group}>
-        <View style={[styles.row, styles.divider]}>
+        <View style={styles.row}>
           <TextInput
-            style={styles.relayInput}
+            style={styles.fieldInput}
             value={relayHost}
             onChangeText={setRelayHostInput}
+            editable={relayEditing}
             placeholder={t('settings.relay.placeholder')}
             placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="numbers-and-punctuation"
             returnKeyType="done"
-            onSubmitEditing={saveRelayHost}
+            onSubmitEditing={relayDirty ? saveRelayHost : undefined}
+            onBlur={() => {
+              if (!relayDirty) setRelayEditing(false);
+            }}
           />
+          {relayDirty ? (
+            <Pressable onPress={saveRelayHost} hitSlop={8}>
+              <Ionicons name="checkmark-circle" size={22} color={colors.throttle} />
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => setRelayEditing(true)} hitSlop={8}>
+              <Ionicons name="pencil" size={18} color={colors.textMuted} />
+            </Pressable>
+          )}
         </View>
-        <Pressable onPress={saveRelayHost} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-          <Text style={styles.rowTitle}>{t('settings.relay.save')}</Text>
-          {relaySaved ? <Ionicons name="checkmark" size={20} color={colors.throttle} /> : null}
-        </Pressable>
       </View>
       <Text style={styles.hint}>{t('settings.relay.hint')}</Text>
 
-      <Text style={styles.sectionLabel}>{t('settings.recordingLabel')}</Text>
+      <SectionHeader icon="radio-button-on" color={colors.brake} label={t('settings.recordingLabel')} />
       <View style={styles.group}>
         <Pressable onPress={toggleRecording} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-          <Text style={styles.rowTitle}>{t(recordingOn ? 'settings.recording.stop' : 'settings.recording.start')}</Text>
+          <Text style={recordingOn ? styles.destructiveText : styles.rowTitle}>
+            {t(recordingOn ? 'settings.recording.stop' : 'settings.recording.start')}
+          </Text>
           <Ionicons name={recordingOn ? 'stop-circle' : 'radio-button-on'} size={22} color={recordingOn ? colors.deltaLosing : colors.textMuted} />
         </Pressable>
       </View>
@@ -269,26 +327,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
   },
-  sectionLabel: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 16,
-    marginTop: 24,
-    marginBottom: 8,
-    textTransform: 'uppercase',
+    marginTop: 28,
+    marginBottom: 10,
+  },
+  sectionIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionLabel: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.text,
   },
   group: {
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 18,
     overflow: 'hidden',
     marginHorizontal: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 48,
+    minHeight: 52,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
@@ -304,7 +375,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.text,
   },
-  relayInput: {
+  primaryText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 16,
+    color: colors.throttle,
+  },
+  destructiveText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 16,
+    color: colors.deltaLosing,
+  },
+  fieldInput: {
     flex: 1,
     fontFamily: fonts.bodyMedium,
     fontSize: 16,
@@ -317,5 +398,21 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     paddingHorizontal: 16,
     marginTop: 8,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
   },
 });

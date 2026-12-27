@@ -38,7 +38,7 @@ export function CarPanel({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingTop: extraTopPadding, paddingBottom: 32 + extraBottomPadding }}>
-      <StatSection title={t('car.sectionFuel')}>
+      <StatSection title={t('car.sectionFuel')} icon="water-outline" accentColor={colors.cold}>
         <StatRow label={t('car.fuelInTank')} value={`${carStatus.fuelInTank.toFixed(1)} kg`} />
         <StatRow
           label={t('car.fuelRemainingLaps')}
@@ -48,7 +48,7 @@ export function CarPanel({
         <StatRow label={t('car.fuelMixLabel')} value={enumLabel(t, 'fuelMix', carStatus.fuelMix)} last />
       </StatSection>
 
-      <StatSection title={t('car.sectionEngine')}>
+      <StatSection title={t('car.sectionEngine')} icon="flame-outline" accentColor={colors.worsening}>
         <StatRow
           label={t('car.engineTemperature')}
           value={`${telemetry.engineTemperature} °C`}
@@ -59,7 +59,7 @@ export function CarPanel({
         <StatRow label={t('car.maxRpm')} value={String(carStatus.maxRpm)} last />
       </StatSection>
 
-      <StatSection title={t('car.sectionErs')}>
+      <StatSection title={t('car.sectionErs')} icon="battery-charging-outline" accentColor={colors.throttle}>
         <StatRow
           label={t('car.ersStoreEnergy')}
           value={`${Math.round(carStatus.ersStoreEnergy / 1000)} kJ`}
@@ -72,7 +72,7 @@ export function CarPanel({
       </StatSection>
 
       {carTelemetry2 ? (
-        <StatSection title={t('car.sectionAeroOvertake')}>
+        <StatSection title={t('car.sectionAeroOvertake')} icon="flash-outline" accentColor={colors.bestLap}>
           <StatRow
             label={t('car.activeAero')}
             value={carTelemetry2.activeAeroAvailable ? t('car.ready') : t('car.notAvailable')}
@@ -92,7 +92,7 @@ export function CarPanel({
         </StatSection>
       ) : null}
 
-      <StatSection title={t('car.sectionAssists')}>
+      <StatSection title={t('car.sectionAssists')} icon="options-outline" accentColor={colors.cold}>
         <StatRow label={t('car.tractionControlLabel')} value={enumLabel(t, 'tractionControl', carStatus.tractionControl)} />
         <StatRow label={t('car.antiLockBrakes')} value={yesNo(t, carStatus.antiLockBrakes)} />
         <StatRow label={t('car.frontBrakeBias')} value={`${carStatus.frontBrakeBias}%`} />
@@ -111,7 +111,7 @@ export function CarPanel({
       </StatSection>
 
       {carDamage ? (
-        <StatSection title={t('car.sectionDamage')}>
+        <StatSection title={t('car.sectionDamage')} icon="warning-outline" accentColor={colors.brake}>
           <StatRow label={t('car.frontLeftWing')} value={`${carDamage.frontLeftWingDamage}%`} valueColor={severityColor(carDamage.frontLeftWingDamage)} />
           <StatRow label={t('car.frontRightWing')} value={`${carDamage.frontRightWingDamage}%`} valueColor={severityColor(carDamage.frontRightWingDamage)} />
           <StatRow label={t('car.rearWing')} value={`${carDamage.rearWingDamage}%`} valueColor={severityColor(carDamage.rearWingDamage)} />

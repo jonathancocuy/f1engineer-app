@@ -149,6 +149,38 @@ describe('ingestLap — garage/pit gating (bug 4) and lapInProgress (bug 3)', ()
     // Same object identity: the second call found nothing to change and didn't touch state.
     expect(afterSecond).toBe(afterFirst);
   });
+
+  it('reports carStopped from pitStatus/driverStatus directly, even while lapInProgress is still true', () => {
+    freshSession();
+    driveLap1();
+    flush();
+    expect(getSnapshot().lapInProgress).toBe(true);
+    expect(getSnapshot().carStopped).toBe(false);
+
+    // Physically back in the pit area: pitStatus flips first. carStopped must
+    // reflect that immediately, not wait for lapInProgress to catch up.
+    ingestLap(baseLap({ currentLapNum: 1, pitStatus: 2, driverStatus: 1, lapDistance: 115 }));
+    flush();
+    expect(getSnapshot().carStopped).toBe(true);
+
+    // Garage, via driverStatus alone, also counts as stopped.
+    ingestLap(baseLap({ currentLapNum: 1, pitStatus: 0, driverStatus: 0, lapDistance: 115 }));
+    flush();
+    expect(getSnapshot().carStopped).toBe(true);
+
+    // Back on a flying lap: no longer stopped.
+    ingestLap(baseLap({ currentLapNum: 1, pitStatus: 0, driverStatus: 1, lapDistance: 0 }));
+    flush();
+    expect(getSnapshot().carStopped).toBe(false);
+  });
+});
+
+describe('currentSessionUid', () => {
+  it('publishes the session UID as soon as the session is detected, before any lap is completed', () => {
+    resetSessionIfChanged(424242n);
+    flush();
+    expect(getSnapshot().currentSessionUid).toBe('424242');
+  });
 });
 
 describe('Session History reconciliation (bug 1 — late/missing laps)', () => {

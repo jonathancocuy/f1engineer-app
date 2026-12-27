@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLiveSnapshot } from '../../state/telemetryStore';
@@ -41,38 +42,45 @@ function WheelCard({
 }) {
   return (
     <View style={styles.wheelCard}>
-      <Text style={styles.wheelLabel}>{label}</Text>
-      <View style={styles.wheelRow}>
-        <Text style={styles.wheelRowLabel}>{t('tyres.pressure')}</Text>
-        <Text style={[styles.wheelRowValue, { color: tyrePressureColor(pressure) }]}>{pressure.toFixed(1)} psi</Text>
+      <View style={styles.wheelHeader}>
+        <View style={styles.wheelIconBadge}>
+          <Ionicons name="ellipse" size={14} color={severityColor(wear)} />
+        </View>
+        <Text style={styles.wheelLabel}>{label}</Text>
       </View>
-      <View style={styles.wheelRow}>
-        <Text style={styles.wheelRowLabel}>{t('tyres.surfaceTemp')}</Text>
-        <Text style={[styles.wheelRowValue, { color: tyreTempColor(surfaceTemp) }]}>{surfaceTemp}°C</Text>
-      </View>
-      <View style={styles.wheelRow}>
-        <Text style={styles.wheelRowLabel}>{t('tyres.innerTemp')}</Text>
-        <Text style={[styles.wheelRowValue, { color: tyreTempColor(innerTemp) }]}>{innerTemp}°C</Text>
-      </View>
-      <View style={styles.wheelRow}>
-        <Text style={styles.wheelRowLabel}>{t('tyres.brakeTemp')}</Text>
-        <Text style={[styles.wheelRowValue, { color: brakeTempColor(brakeTemp) }]}>{brakeTemp}°C</Text>
-      </View>
-      <View style={styles.wheelRow}>
-        <Text style={styles.wheelRowLabel}>{t('tyres.brakeDamage')}</Text>
-        <Text style={[styles.wheelRowValue, { color: severityColor(brakeDamage) }]}>{brakeDamage}%</Text>
-      </View>
-      <View style={styles.wheelRow}>
-        <Text style={styles.wheelRowLabel}>{t('tyres.wear')}</Text>
-        <Text style={[styles.wheelRowValue, { color: severityColor(wear) }]}>{wear.toFixed(0)}%</Text>
-      </View>
-      <View style={styles.wheelRow}>
-        <Text style={styles.wheelRowLabel}>{t('tyres.damage')}</Text>
-        <Text style={[styles.wheelRowValue, { color: severityColor(damage) }]}>{damage}%</Text>
-      </View>
-      <View style={styles.wheelRow}>
-        <Text style={styles.wheelRowLabel}>{t('tyres.blisters')}</Text>
-        <Text style={[styles.wheelRowValue, { color: severityColor(blisters) }]}>{blisters}%</Text>
+      <View style={styles.wheelGrid}>
+        <View style={styles.wheelChip}>
+          <Text style={styles.wheelChipLabel}>{t('tyres.pressure')}</Text>
+          <Text style={[styles.wheelChipValue, { color: tyrePressureColor(pressure) }]}>{pressure.toFixed(1)}</Text>
+        </View>
+        <View style={styles.wheelChip}>
+          <Text style={styles.wheelChipLabel}>{t('tyres.surfaceTemp')}</Text>
+          <Text style={[styles.wheelChipValue, { color: tyreTempColor(surfaceTemp) }]}>{surfaceTemp}°</Text>
+        </View>
+        <View style={styles.wheelChip}>
+          <Text style={styles.wheelChipLabel}>{t('tyres.innerTemp')}</Text>
+          <Text style={[styles.wheelChipValue, { color: tyreTempColor(innerTemp) }]}>{innerTemp}°</Text>
+        </View>
+        <View style={styles.wheelChip}>
+          <Text style={styles.wheelChipLabel}>{t('tyres.brakeTemp')}</Text>
+          <Text style={[styles.wheelChipValue, { color: brakeTempColor(brakeTemp) }]}>{brakeTemp}°</Text>
+        </View>
+        <View style={styles.wheelChip}>
+          <Text style={styles.wheelChipLabel}>{t('tyres.wear')}</Text>
+          <Text style={[styles.wheelChipValue, { color: severityColor(wear) }]}>{wear.toFixed(0)}%</Text>
+        </View>
+        <View style={styles.wheelChip}>
+          <Text style={styles.wheelChipLabel}>{t('tyres.damage')}</Text>
+          <Text style={[styles.wheelChipValue, { color: severityColor(damage) }]}>{damage}%</Text>
+        </View>
+        <View style={styles.wheelChip}>
+          <Text style={styles.wheelChipLabel}>{t('tyres.brakeDamage')}</Text>
+          <Text style={[styles.wheelChipValue, { color: severityColor(brakeDamage) }]}>{brakeDamage}%</Text>
+        </View>
+        <View style={styles.wheelChip}>
+          <Text style={styles.wheelChipLabel}>{t('tyres.blisters')}</Text>
+          <Text style={[styles.wheelChipValue, { color: severityColor(blisters) }]}>{blisters}%</Text>
+        </View>
       </View>
     </View>
   );
@@ -126,6 +134,9 @@ export function TyresPanel({
       />
 
       <View style={styles.header}>
+        <View style={styles.headerIconBadge}>
+          <Ionicons name="disc-outline" size={22} color={colors.bestLap} />
+        </View>
         <Text style={styles.headerLabel}>{t('tyres.compoundLabel')}</Text>
         <Text style={styles.headerValue}>{getTyreCompoundName(t, carStatus.visualTyreCompound)}</Text>
         <Text style={styles.headerSub}>{t('tyres.ageLabel', { laps: carStatus.tyresAgeLaps })}</Text>
@@ -166,7 +177,16 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 20,
+  },
+  headerIconBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
   },
   headerLabel: {
     fontFamily: fonts.body,
@@ -196,29 +216,50 @@ const styles = StyleSheet.create({
     flexBasis: '48%',
     flexGrow: 1,
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 18,
     padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.06)',
+  },
+  wheelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  wheelIconBadge: {
+    width: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   wheelLabel: {
     fontFamily: fonts.bodyMedium,
     fontSize: 18,
     color: colors.text,
-    marginBottom: 8,
   },
-  wheelRow: {
+  wheelGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 5,
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  wheelRowLabel: {
+  wheelChip: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    backgroundColor: 'rgba(238, 241, 246, 0.04)',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  wheelChipLabel: {
     fontFamily: fonts.body,
-    fontSize: 15,
+    fontSize: 12,
     color: colors.textMuted,
   },
-  wheelRowValue: {
+  wheelChipValue: {
     fontFamily: fonts.numeric,
-    fontSize: 17,
-    color: colors.text,
+    fontSize: 16,
+    marginTop: 2,
     fontVariant: ['tabular-nums'],
   },
 });

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLiveSnapshot } from '../../state/telemetryStore';
-import { formatGear, formatLapTime } from '../../telemetry/format';
+import { formatGear, formatLapTime, formatSectorTime } from '../../telemetry/format';
 import { getSessionCategoryLabel } from '../../telemetry/sessionType';
 import { getTrackName } from '../../telemetry/tracks';
 import { colors, fonts } from '../../theme/colors';
@@ -14,6 +14,15 @@ import { TrackMap } from '../TrackMap';
 // (the first page) renders underneath.
 const TOP_OVERLAY_CLEARANCE = 44;
 
+function SectorBox({ label, value, active }: { label: string; value: string; active: boolean }) {
+  return (
+    <View style={[styles.sectorBox, active && styles.sectorBoxActive]}>
+      <Text style={[styles.sectorBoxLabel, active && styles.sectorBoxValueActive]}>{label}</Text>
+      <Text style={[styles.sectorBoxValue, active && styles.sectorBoxValueActive]}>{value}</Text>
+    </View>
+  );
+}
+
 export function MapDeltaPanel({ active = true }: { active?: boolean }) {
   const state = useLiveSnapshot(active);
   const { t } = useTranslation();
@@ -23,6 +32,24 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
     state.lapInProgress && state.currentSamples.length > 0
       ? state.currentSamples[state.currentSamples.length - 1].timeMs
       : null;
+
+  // Sector 1/2 come live off the Lap Data packet (frozen once each completes);
+  // sector 3 has no such field from the game, so while it's the active sector
+  // this just keeps a running clock from the elapsed lap time instead.
+  const { currentSector1Ms: sector1Ms, currentSector2Ms: sector2Ms } = state;
+  const activeSector = sector1Ms === 0 ? 0 : sector2Ms === 0 ? 1 : 2;
+  const liveSectors =
+    state.lapInProgress && currentLapTimeMs !== null
+      ? ([
+          sector1Ms > 0 ? formatSectorTime(sector1Ms) : activeSector === 0 ? formatSectorTime(currentLapTimeMs) : '—',
+          sector2Ms > 0
+            ? formatSectorTime(sector2Ms)
+            : activeSector === 1
+              ? formatSectorTime(currentLapTimeMs - sector1Ms)
+              : '—',
+          activeSector === 2 ? formatSectorTime(currentLapTimeMs - sector1Ms - sector2Ms) : '—',
+        ] as const)
+      : (['—', '—', '—'] as const);
 
   const warningText = (() => {
     if (!state.warning) return null;
@@ -115,6 +142,12 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
           </View>
         ) : null}
 
+        {state.lapInProgress && state.currentLapInvalid ? (
+          <View style={[styles.flagPill, styles.invalidLapPill, styles.invalidLapPillLeft]} pointerEvents="none">
+            <Text style={styles.flagText}>{t('history.invalid')}</Text>
+          </View>
+        ) : null}
+
         {state.track !== -1 ? (
           <View style={[styles.corner, styles.cornerTopRight]} pointerEvents="none">
             <Text style={styles.speedText}>
@@ -124,13 +157,16 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
           </View>
         ) : null}
 
+        {state.track !== -1 ? (
+          <View style={styles.sectorStack} pointerEvents="none">
+            <SectorBox label="S1" value={liveSectors[0]} active={state.lapInProgress && activeSector === 0} />
+            <SectorBox label="S2" value={liveSectors[1]} active={state.lapInProgress && activeSector === 1} />
+            <SectorBox label="S3" value={liveSectors[2]} active={state.lapInProgress && activeSector === 2} />
+          </View>
+        ) : null}
+
         <View style={[styles.corner, styles.cornerBottomRight]} pointerEvents="none">
           {currentLapTimeMs !== null ? <Text style={styles.lapTimeText}>{formatLapTime(currentLapTimeMs)}</Text> : null}
-          {state.lapInProgress && state.currentLapInvalid ? (
-            <View style={[styles.flagPill, styles.invalidLapPill]}>
-              <Text style={styles.flagText}>{t('history.invalid')}</Text>
-            </View>
-          ) : null}
           <LiveDelta currentSamples={state.currentSamples} hasBestLap={state.bestLap !== null} lapInProgress={state.lapInProgress} />
         </View>
       </View>
@@ -157,9 +193,11 @@ const styles = StyleSheet.create({
   // of the map and hiding part of it.
   mapBox: {
     flex: 1,
-    borderRadius: 20,
+    borderRadius: 24,
     overflow: 'hidden',
-    backgroundColor: colors.background,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 241, 246, 0.08)',
   },
   waiting: {
     flex: 1,
@@ -224,6 +262,42 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
+  // Anchored below the speed/gear corner, with intrinsic height (no `bottom`
+  // here) so it can never grow down into the lap-time/invalid/delta stack
+  // pinned at the opposite, bottom-right corner.
+  sectorStack: {
+    position: 'absolute',
+    top: 120,
+    right: 10,
+    gap: 8,
+  },
+  sectorBox: {
+    minWidth: 68,
+    backgroundColor: 'rgba(19, 23, 31, 0.85)',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  sectorBoxActive: {
+    backgroundColor: colors.throttle,
+  },
+  sectorBoxLabel: {
+    fontFamily: fonts.body,
+    fontSize: 11,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  sectorBoxValue: {
+    fontFamily: fonts.numeric,
+    fontSize: 16,
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
+  },
+  sectorBoxValueActive: {
+    color: '#fff',
+  },
   lapTimeText: {
     fontFamily: fonts.numeric,
     fontSize: 18,
@@ -241,6 +315,13 @@ const styles = StyleSheet.create({
   },
   invalidLapPill: {
     backgroundColor: colors.brake,
+  },
+  // Below the track-name corner, on the opposite side from the sector
+  // boxes/speed/lap-time stack so it never crowds or overlaps them.
+  invalidLapPillLeft: {
+    position: 'absolute',
+    top: 50,
+    left: 10,
   },
   flagText: {
     fontFamily: fonts.bodyMedium,

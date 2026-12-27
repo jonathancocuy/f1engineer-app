@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import * as Crypto from 'expo-crypto';
-import { getBestLap, saveLap } from '../db/laps';
+import { getBestLap, lapExistsInSession, saveLap } from '../db/laps';
 import { syncAll } from '../sync/lapSync';
 import { computeDeltaMs, computeWorseningSegments, type LiveSample } from '../telemetry/analysis';
 import { appendColoredPoint, buildColoredSegments, pointsToPath, type ColoredSegment } from '../telemetry/geometry';
@@ -99,6 +99,23 @@ export interface LiveState {
   lapInProgress: boolean;
   /** True once the lap currently in progress has been invalidated by the game (e.g. a track-limits violation), so it shows live instead of only after the lap is saved. */
   currentLapInvalid: boolean;
+  /** The current lap's sector 1/2 time, read live off the Lap Data packet: 0 until that sector is actually completed. Sector 3 has no such field — it's only known once the lap finishes. */
+  currentSector1Ms: number;
+  currentSector2Ms: number;
+  /**
+   * The game's own session UID (as a string), published as soon as a session is
+   * detected — even before any lap of it has been completed and saved — so the
+   * live screen's "Ask engineer" entry point always has a session to open.
+   * '' before any session has been seen.
+   */
+  currentSessionUid: string;
+  /**
+   * True once the car is in the pits/pit area or the garage, read directly from
+   * pitStatus/driverStatus rather than derived from lapInProgress: a lap can, in
+   * some cases, still read as "in progress" for a moment after physically
+   * returning to the pits, which lapInProgress alone would miss.
+   */
+  carStopped: boolean;
   /** Latest telemetry reading, for screens that show it directly (e.g. Telemetría). */
   telemetry: CarTelemetryData;
   /** Latest car status reading (fuel, tyre age, ERS...), for the Carro screen. */
@@ -180,6 +197,10 @@ const initialState: LiveState = {
   sessionLaps: [],
   lapInProgress: false,
   currentLapInvalid: false,
+  currentSector1Ms: 0,
+  currentSector2Ms: 0,
+  currentSessionUid: '',
+  carStopped: true,
   telemetry: INITIAL_TELEMETRY,
   carStatus: null,
   carDamage: null,
@@ -232,6 +253,28 @@ function queueSaveLap(lap: CompletedLap): Promise<void> {
     console.log(`[lap] saved to SQLite at ${Date.now()}: lap ${lap.lapNumber}, timeMs=${lap.timeMs}`);
     syncAll().catch(() => {}); // fire-and-forget; no-ops without a session or network
   });
+  saveQueue = result.catch(() => {});
+  return result;
+}
+
+// reconcileLapHistory's own comment promises it's a no-op once a lap is
+// already saved, but state.sessionLaps resets on every app reload (it's just
+// in-memory), so that in-memory check alone lets a reload re-"recover" an
+// already-saved lap as a sample-less duplicate. Checking the DB too makes
+// that promise hold across reloads, not just within one running session.
+function queueSaveRecoveredLap(lap: CompletedLap): Promise<void> {
+  const result = saveQueue
+    .then(() => (lap.sessionUid ? lapExistsInSession(lap.sessionUid, lap.lapNumber, lap.track) : false))
+    .then((exists) => {
+      if (exists) {
+        console.log(`[lap] recovery skipped at ${Date.now()}, already saved: lap ${lap.lapNumber}, track=${lap.track}`);
+        return;
+      }
+      return saveLap(lap).then(() => {
+        console.log(`[lap] saved to SQLite at ${Date.now()}: lap ${lap.lapNumber}, timeMs=${lap.timeMs}`);
+        syncAll().catch(() => {});
+      });
+    });
   saveQueue = result.catch(() => {});
   return result;
 }
@@ -309,7 +352,15 @@ function recomputeHaloPath(samples: LiveSample[]): string {
 // Resets the current lap's samples and everything derived from them (colored
 // path, halo). `extra` lets callers fold in other fields changing at the same time.
 function resetCurrentLap(extra?: Partial<LiveState>) {
-  setState({ currentSamples: [], coloredSegments: [], worseningHaloPath: '', currentLapInvalid: false, ...extra });
+  setState({
+    currentSamples: [],
+    coloredSegments: [],
+    worseningHaloPath: '',
+    currentLapInvalid: false,
+    currentSector1Ms: 0,
+    currentSector2Ms: 0,
+    ...extra,
+  });
   haloSamplesSinceRecompute = 0;
 }
 
@@ -354,6 +405,28 @@ function noopSubscribe(): () => void {
  */
 export function useLiveSnapshot(active: boolean): LiveState {
   return useSyncExternalStore(active ? subscribe : noopSubscribe, getSnapshot);
+}
+
+/** Whether a track session is currently detected, for the live screen's own empty state — a plain boolean, so unlike useLiveSnapshot it doesn't re-render on the ~18 Hz publish tick unless this actually flips. */
+export function useHasLiveSession(): boolean {
+  return useSyncExternalStore(subscribe, () => snapshot.track !== -1);
+}
+
+let engineerAvailability: { carStopped: boolean; sessionUid: string } = { carStopped: true, sessionUid: '' };
+
+/**
+ * Just the two fields the live screen's "Ask engineer" button needs, as a
+ * stable object that only changes identity when one of them actually does —
+ * unlike useLiveSnapshot, this never re-renders on the ~18 Hz publish tick for
+ * every other field (telemetry, samples...) that this button doesn't care about.
+ */
+export function useEngineerAvailability(): { carStopped: boolean; sessionUid: string } {
+  return useSyncExternalStore(subscribe, () => {
+    if (engineerAvailability.carStopped !== snapshot.carStopped || engineerAvailability.sessionUid !== snapshot.currentSessionUid) {
+      engineerAvailability = { carStopped: snapshot.carStopped, sessionUid: snapshot.currentSessionUid };
+    }
+    return engineerAvailability;
+  });
 }
 
 export function setWarning(warning: Warning | null) {
@@ -498,7 +571,7 @@ function reconcileLapHistory(lapHistory: LapHistoryEntry[]) {
       sessionType: state.sessionType,
       lapNumber,
     };
-    queueSaveLap(completedLap).catch(() => setWarning({ code: 'db-save-failed' }));
+    queueSaveRecoveredLap(completedLap).catch(() => setWarning({ code: 'db-save-failed' }));
   }
 }
 
@@ -555,6 +628,7 @@ export function resetSessionIfChanged(uid: bigint) {
     lastLapTimeMs: 0,
     sessionLaps: [],
     lapInProgress: false,
+    currentSessionUid: uid.toString(),
     flagEvent: null,
     safetyCarStatus: 0,
     participants: null,
@@ -602,6 +676,18 @@ export function ingestLap(lap: LapData) {
   }
   latestSector1Ms = lap.sector1TimeMs;
   latestSector2Ms = lap.sector2TimeMs;
+  if (latestSector1Ms !== state.currentSector1Ms || latestSector2Ms !== state.currentSector2Ms) {
+    setState({ currentSector1Ms: latestSector1Ms, currentSector2Ms: latestSector2Ms });
+  }
+
+  // Read directly off pitStatus/driverStatus (not derived from lapInProgress
+  // below): returning to the pits can leave lapInProgress reading true for a
+  // moment, which would hide the live "Ask engineer" entry point exactly when
+  // it's safe to use it.
+  const carStopped = lap.pitStatus !== 0 || lap.driverStatus === 0;
+  if (carStopped !== state.carStopped) {
+    setState({ carStopped });
+  }
 
   // Only a genuine flying lap counts as "a lap in progress" here: the garage,
   // the pits, the out-lap and the in-lap are all excluded, so the map's
