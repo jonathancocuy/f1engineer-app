@@ -4,7 +4,8 @@
     "sizeMismatch": "Packet {{packetId}} is {{size}} bytes, which doesn't match what's expected.",
     "dbSaveFailed": "Couldn't save the lap.",
     "noRelayHost": "Set the relay's IP in Settings.",
-    "relayUnreachable": "Couldn't connect to the relay. Check that it's running and the IP in Settings."
+    "relayUnreachable": "Couldn't connect to the relay. Check that it's running and the IP in Settings.",
+    "telemetryPaused": "No live data — you're probably in the garage or a menu."
   },
   "flags": {
     "redFlag": "Red flag",

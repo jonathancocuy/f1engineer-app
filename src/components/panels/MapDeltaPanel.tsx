@@ -59,6 +59,7 @@ export function MapDeltaPanel({ active = true }: { active?: boolean }) {
     }
     if (state.warning.code === 'no-relay-host') return t('warning.noRelayHost');
     if (state.warning.code === 'relay-unreachable') return t('warning.relayUnreachable');
+    if (state.warning.code === 'telemetry-paused') return t('warning.telemetryPaused');
     return t('warning.dbSaveFailed');
   })();
 

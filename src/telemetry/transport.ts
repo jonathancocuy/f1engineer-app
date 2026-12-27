@@ -51,6 +51,7 @@ import {
   ingestTelemetry,
   ingestTimeTrial,
   ingestTyreSets,
+  markPacketReceived,
   resetSessionIfChanged,
   setWarning,
 } from '../state/telemetryStore';
@@ -166,6 +167,7 @@ function handlePacket(buf: Uint8Array) {
     return;
   }
   setWarning(null);
+  markPacketReceived();
 
   resetSessionIfChanged(header.sessionUid);
   ingestPlayerCarIndex(header.playerCarIndex);
